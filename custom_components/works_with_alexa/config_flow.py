@@ -101,8 +101,6 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._config: dict[str, Any] = {}
-        self._credentials: dict[str, Any] = {}
-        self._account: str | None = None
         self._choices: dict[str, str] = {}
         self._scene_choices: dict[str, str] = {}
         self._endpoints: dict[str, Any] | None = None
@@ -260,8 +258,6 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
             if other["context"]["source"] != SOURCE_REAUTH:
                 self.hass.config_entries.flow.async_abort(other["flow_id"])
 
-        self._credentials = credentials
-        self._account = account
         return await self.async_step_select_devices()
 
     def _entry_data(self, credentials: dict[str, Any], account: str) -> dict[str, Any]:
@@ -348,8 +344,10 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def _create_entry(self) -> ConfigFlowResult:
         """Write the entry from what the flow has gathered."""
-        credentials = self._credentials
-        data = self._entry_data(credentials, self._account)
+        # Only a new entry gets here, after `_async_finalize` made the account key
+        # this flow's unique id; the credentials are the ones it verified.
+        credentials = self._direct_credentials
+        data = self._entry_data(credentials, self.unique_id)
         options: dict[str, Any] = {
             CONF_SCAN_INTERVAL: self._config[CONF_SCAN_INTERVAL]
         }
@@ -438,9 +436,6 @@ class WorksWithAlexaOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Expose device and scene management immediately after setup."""
-        self._scan_interval: int = self.config_entry.options.get(
-            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-        )
         event(_LOGGER, "options.opened", entry_id=self.config_entry.entry_id)
         return self.async_show_menu(
             step_id="init", menu_options=["devices", "polling", "sign_in"],
@@ -456,12 +451,12 @@ class WorksWithAlexaOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         if user_input is not None:
-            self._scan_interval = user_input[CONF_SCAN_INTERVAL]
-            return self._save()
+            return self._save(scan_interval=user_input[CONF_SCAN_INTERVAL])
         return self.async_show_form(
             step_id="polling",
             data_schema=vol.Schema({
-                vol.Required(CONF_SCAN_INTERVAL, default=self._scan_interval):
+                vol.Required(CONF_SCAN_INTERVAL, default=self.config_entry.options.get(
+                    CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)):
                     vol.All(int, vol.Range(min=MIN_SCAN_INTERVAL)),
             }),
         )
@@ -520,12 +515,16 @@ class WorksWithAlexaOptionsFlow(OptionsFlowWithReload):
             [key for key in choices if key in selected], last_step=True,
         )
 
-    def _save(self, include: list[str] | None = None, scenes: list[str] | None = None) -> ConfigFlowResult:
+    def _save(
+        self,
+        include: list[str] | None = None,
+        scenes: list[str] | None = None,
+        scan_interval: int | None = None,
+    ) -> ConfigFlowResult:
         """Write options, keeping whatever this pass did not touch."""
-        options: dict[str, Any] = {
-            **self.config_entry.options,
-            CONF_SCAN_INTERVAL: self._scan_interval,
-        }
+        options: dict[str, Any] = dict(self.config_entry.options)
+        if scan_interval is not None:
+            options[CONF_SCAN_INTERVAL] = scan_interval
         if include is not None:
             options[CONF_INCLUDE_ENDPOINTS] = include
         if scenes is not None:
@@ -533,7 +532,7 @@ class WorksWithAlexaOptionsFlow(OptionsFlowWithReload):
         event(_LOGGER, "options.saved", entry_id=self.config_entry.entry_id,
               selected_devices=len(options.get(CONF_INCLUDE_ENDPOINTS, [])),
               selected_scenes=len(options.get(CONF_INCLUDE_SCENES, [])),
-              scan_interval=self._scan_interval)
+              scan_interval=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
         # Only a loaded entry is reloaded. Saved while the entry is not loaded, or
         # in the middle of a reload, the options are stored and apply at its next setup.
         self.automatic_reload = self.config_entry.state is ConfigEntryState.LOADED

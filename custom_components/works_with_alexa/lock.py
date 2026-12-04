@@ -13,7 +13,6 @@ the door actuated, and the next poll confirmed the state.
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from homeassistant.components.lock import LockEntity
@@ -22,10 +21,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import WorksWithAlexaConfigEntry
 from .coordinator import WorksWithAlexaCoordinator
-from .entity import WorksWithAlexaEntity, selected_entities
+from .entity import WorksWithAlexaEntity, add_selected
 from .models import Endpoint, Feature
-
-_LOGGER = logging.getLogger(__name__)
 
 STATE_LOCKED = "LOCKED"
 STATE_UNLOCKED = "UNLOCKED"
@@ -37,27 +34,22 @@ async def async_setup_entry(
     entry: WorksWithAlexaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator = entry.runtime_data
-    entities = [
-        WorksWithAlexaLock(coordinator, endpoint, feature)
-        for endpoint, feature, _ in selected_entities(coordinator, "lock")
-    ]
-    _LOGGER.debug("Adding %d locks", len(entities))
-    async_add_entities(entities)
+    add_selected(entry, async_add_entities, "lock", WorksWithAlexaLock)
 
 
 class WorksWithAlexaLock(WorksWithAlexaEntity, LockEntity):
     """One lock feature."""
 
-    _wwa_operations = frozenset({"lock", "unlock"})
+    _wwa_kind = "lock"
 
     def __init__(
         self,
         coordinator: WorksWithAlexaCoordinator,
         endpoint: Endpoint,
         feature: Feature,
+        prop: str | None = None,
     ) -> None:
-        super().__init__(coordinator, endpoint, feature)
+        super().__init__(coordinator, endpoint, feature, prop)
         # After the base, which names every entity: the lock is the device.
         self._attr_name = None
 

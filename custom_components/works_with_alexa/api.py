@@ -122,7 +122,6 @@ class AmazonAlexaSession(SessionAuth):
                           root_token_rejected=False, new_login_required=True)
                 raise AuthError(f"Amazon returned HTTP {status} after session recovery", stage="api")
             # Exactly one forced refresh-and-retry; a second failure is real.
-            _LOGGER.debug("HTTP %s; refreshing the session once and retrying", status)
             self.emit("api.recovery_started", status=status, path=path)
             await self.async_rebuild("api_recovery")
             return await self._async_request(

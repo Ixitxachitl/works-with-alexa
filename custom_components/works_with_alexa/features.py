@@ -28,8 +28,9 @@ and its catalogs fail on Amazon's side), ``remoteVideoPlayer``,
 would need push), and ``rtcSession`` (WebRTC signalling operations only). None
 reports a value, so the rules below yield nothing for them.
 
-``raw_entities`` is the one decision; the plan, the writable keys, the picker's
-predicates and labels and the platforms' setups all derive from it.
+``raw_entities`` is the one decision: which entity, and of which kind. The
+writable keys, the picker's predicates and labels and the platforms' setups all
+derive from it.
 
 Classification uses feature operations, options and bounds, never
 manufacturer; the one category it reads is the scene trigger, which yields
@@ -140,10 +141,40 @@ FIXED_RANGES = {
 }
 
 
+# The operations a feature must offer to become a writable entity of each kind.
+# One table for both questions: ``raw_entities`` builds the entity only when the
+# feature offers them, and the entity reports itself writable only while it
+# still does. A fixed range's operation depends on its feature (``FIXED_RANGES``).
+# The readings need none; an unknown kind is an error, never "needs none".
+_OPERATIONS = {
+    "lock": frozenset({"lock", "unlock"}),
+    "switch": frozenset({"turnOn", "turnOff"}),
+    "mode": frozenset({"setMode"}),
+    "thermostat_mode": frozenset({SET_THERMOSTAT_MODE}),
+    "range": frozenset({"setRangeValue"}),
+    "color": frozenset({SET_COLOR}),
+    "setpoint": frozenset({SET_TARGET_SETPOINT}),
+    "motion": frozenset(),
+    "sensor": frozenset(),
+}
+
+
+def required_operations(kind: str, feature: Feature) -> frozenset[str]:
+    """The operations an entity of this kind needs from its feature; none for a reading."""
+    if kind == "fixed_range":
+        return frozenset({FIXED_RANGES[feature.name].operation})
+    return _OPERATIONS[kind]
+
+
+def _offers(kind: str, feature: Feature | None) -> bool:
+    return feature is not None and required_operations(kind, feature) <= feature.operations
+
+
 class RawEntity(NamedTuple):
     """One Home Assistant entity the raw layer yields for an endpoint."""
 
     platform: str  # "lock" | "switch" | "select" | "number" | "sensor" | "binary_sensor"
+    kind: str  # which entity of that platform: the class it becomes and what it writes
     feature: Feature
     prop: str | None  # a thermostat child's property or a colour component, else None
 
@@ -192,59 +223,53 @@ def raw_entities(endpoint: Endpoint) -> list[RawEntity]:
     """
     if endpoint.display_category == SCENE_TRIGGER_CATEGORY:
         return []
-    on_off = {"turnOn", "turnOff"}
     entities: list[RawEntity] = []
     lock = endpoint.feature(FEATURE_LOCK)
-    if lock is not None and {"lock", "unlock"} <= lock.operations:
-        entities.append(RawEntity("lock", lock, None))
+    if _offers("lock", lock):
+        entities.append(RawEntity("lock", "lock", lock, None))
     power = endpoint.feature(FEATURE_POWER)
-    if power is not None and on_off <= power.operations:
-        entities.append(RawEntity("switch", power, None))
+    if _offers("switch", power):
+        entities.append(RawEntity("switch", "switch", power, None))
     entities.extend(
-        RawEntity("switch", toggle, None)
+        RawEntity("switch", "switch", toggle, None)
         for toggle in endpoint.features_named(FEATURE_TOGGLE)
-        if on_off <= toggle.operations
+        if _offers("switch", toggle)
     )
     entities.extend(
-        RawEntity("select", mode, None)
+        RawEntity("select", "mode", mode, None)
         for mode in endpoint.features_named(FEATURE_MODE)
-        if "setMode" in mode.operations and mode.mode_options
+        if _offers("mode", mode) and mode.mode_options
     )
     thermostat = endpoint.feature(FEATURE_THERMOSTAT)
-    if (
-        thermostat is not None
-        and SET_THERMOSTAT_MODE in thermostat.operations
-        and thermostat.supported_modes
-    ):
-        entities.append(RawEntity("select", thermostat, THERMOSTAT_MODE_PROPERTY))
+    if _offers("thermostat_mode", thermostat) and thermostat.supported_modes:
+        entities.append(RawEntity("select", "thermostat_mode", thermostat, THERMOSTAT_MODE_PROPERTY))
     entities.extend(
-        RawEntity("number", range_, None)
+        RawEntity("number", "range", range_, None)
         for range_ in endpoint.features_named(FEATURE_RANGE)
-        if "setRangeValue" in range_.operations
+        if _offers("range", range_)
         and range_.minimum is not None and range_.maximum is not None
     )
     entities.extend(
-        RawEntity("number", feature, None)
+        RawEntity("number", "fixed_range", feature, None)
         for feature in endpoint.features.values()
-        if feature.name in FIXED_RANGES
-        and FIXED_RANGES[feature.name].operation in feature.operations
+        if feature.name in FIXED_RANGES and _offers("fixed_range", feature)
     )
     color = endpoint.feature(FEATURE_COLOR)
-    if color is not None and SET_COLOR in color.operations:
-        entities.extend(RawEntity("number", color, name) for name in COLOR_COMPONENTS)
-    if thermostat is not None and SET_TARGET_SETPOINT in thermostat.operations:
+    if _offers("color", color):
+        entities.extend(RawEntity("number", "color", color, name) for name in COLOR_COMPONENTS)
+    if _offers("setpoint", thermostat):
         entities.extend(
-            RawEntity("number", thermostat, name)
+            RawEntity("number", "setpoint", thermostat, name)
             for name in SETPOINT_PROPERTIES
             if name in thermostat.properties
         )
     readable = sensor_features(endpoint)
     entities.extend(
-        RawEntity("binary_sensor", feature, None)
+        RawEntity("binary_sensor", "motion", feature, None)
         for feature in readable if feature.name in BINARY_SENSORS
     )
     entities.extend(
-        RawEntity("sensor", feature, None)
+        RawEntity("sensor", "sensor", feature, None)
         for feature in readable if feature.name not in BINARY_SENSORS
     )
     return entities
@@ -264,25 +289,6 @@ def entity_name(feature: Feature, prop: str | None = None) -> str:
     if prop and feature.name == FEATURE_COLOR:
         return f"{feature.label} {humanise(prop)}"
     return humanise(prop) if prop else feature.label
-
-
-def entity_plan(endpoint: Endpoint) -> dict[str, list[str]]:
-    """Platform -> entity names the raw layer yields for one endpoint.
-
-    Not called by the integration: the test suite, kept outside this
-    repository, pins the plan with it.
-
-    The lock is named after the device (``None`` name in Home Assistant terms),
-    shown here as the device's friendly name.
-    """
-    plan: dict[str, list[str]] = {}
-    for entity in raw_entities(endpoint):
-        plan.setdefault(entity.platform, []).append(
-            endpoint.friendly_name.strip()
-            if entity.platform == "lock"
-            else entity_name(entity.feature, entity.prop)
-        )
-    return plan
 
 
 def writable_feature_keys(endpoint: Endpoint) -> set[str]:

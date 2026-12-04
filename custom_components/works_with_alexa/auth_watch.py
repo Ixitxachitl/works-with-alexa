@@ -13,9 +13,8 @@ _LOGGER = logging.getLogger(__package__ + ".auth_watch")
 _TOKEN_KEYS = {"access_token", "refresh_token", "token", "adp_token", "device_private_key"}
 _CONTAINERS = {"response", "success", "tokens", "bearer", "error", "mac_dms"}
 _NUMERIC = {"expires_in", "token_expires_in", "refresh_token_expires_in", "ttl"}
-_CODES = {"invalid_grant", "invalid_token", "unauthorized_client", "invalid_request",
-          "InvalidToken", "InvalidGrant", "MissingValue", "ThrottlingException", "AccessDenied"}
 TERMINAL_CODES = {"invalid_grant", "invalid_token", "unauthorized_client", "InvalidToken", "InvalidGrant"}
+_CODES = TERMINAL_CODES | {"invalid_request", "MissingValue", "ThrottlingException", "AccessDenied"}
 _TERMS = ("expired", "revoked", "invalid", "authentication", "auth time", "unauthorized",
           "missing", "throttl", "denied", "register")
 

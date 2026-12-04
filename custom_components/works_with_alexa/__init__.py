@@ -91,12 +91,12 @@ async def async_setup_entry(
     await async_enable_evidence_logging(hass)
     event(_LOGGER, "entry.setup.started", entry_id=entry.entry_id)
 
+    # Listens for Home Assistant's stop from here on, before the first await: a
+    # stop during setup must retire the session.
     runtime = AuthRuntime(hass, entry)
     # The one cleanup hook, with no await since the client was made, so a failed
     # setup runs it too. Hooks pop last-first: this one runs last.
     entry.async_on_unload(runtime.cleanup)
-    # Before the first await too: a stop during setup must retire the session.
-    runtime.listen_for_stop()
     session = runtime.session
     auth_event("runtime.started", entry_id=entry.entry_id,
                rt_fingerprint=fingerprint(entry.data[CONF_REFRESH_TOKEN]),

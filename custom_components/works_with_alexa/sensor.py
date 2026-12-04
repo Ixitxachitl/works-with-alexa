@@ -9,7 +9,6 @@ scene trigger yields nothing.
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -27,11 +26,9 @@ from .entity import (
     TEMPERATURE_UNITS,
     UNRECORDED_WITH_VALUE,
     WorksWithAlexaEntity,
-    selected_entities,
+    add_selected,
 )
 from .models import Endpoint, Feature
-
-_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -40,22 +37,13 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Create one sensor per readable feature."""
-    coordinator = entry.runtime_data
-
-    # Shared with the device picker, so what the picker offers and what this
-    # actually builds cannot drift apart.
-    entities = [
-        WorksWithAlexaSensor(coordinator, endpoint, feature)
-        for endpoint, feature, _ in selected_entities(coordinator, "sensor")
-    ]
-
-    _LOGGER.debug("Adding %d sensors", len(entities))
-    async_add_entities(entities)
+    add_selected(entry, async_add_entities, "sensor", WorksWithAlexaSensor)
 
 
 class WorksWithAlexaSensor(WorksWithAlexaEntity, SensorEntity):
     """One readable feature of one endpoint."""
 
+    _wwa_kind = "sensor"
     _unrecorded_attributes = UNRECORDED_WITH_VALUE
 
     def __init__(
@@ -63,8 +51,9 @@ class WorksWithAlexaSensor(WorksWithAlexaEntity, SensorEntity):
         coordinator: WorksWithAlexaCoordinator,
         endpoint: Endpoint,
         feature: Feature,
+        prop: str | None = None,
     ) -> None:
-        super().__init__(coordinator, endpoint, feature)
+        super().__init__(coordinator, endpoint, feature, prop)
 
         raw = feature.raw_value if isinstance(feature.raw_value, dict) else {}
         if unit := TEMPERATURE_UNITS.get((feature.scale or "").upper()):
@@ -86,16 +75,9 @@ class WorksWithAlexaSensor(WorksWithAlexaEntity, SensorEntity):
         """Current reading, as Alexa reports it."""
         return self.reading
 
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        base = super().extra_state_attributes
-        feature = self.feature or self._source
-        # `reported_unit` goes second (the recorder keeps insertion order); every
-        # other attribute of the base passes through, so none is dropped here.
-        attrs: dict[str, Any] = {"wwa_feature": base.pop("wwa_feature")}
+    def _feature_attributes(self, feature: Feature) -> dict[str, Any]:
         # Only meaningful where the scale is undeclared; where it is declared the
         # unit is already on the entity itself.
         if feature.unit_of_measure and not feature.scale:
-            attrs["reported_unit"] = feature.unit_of_measure
-        attrs.update(base)
-        return attrs
+            return {"reported_unit": feature.unit_of_measure}
+        return {}

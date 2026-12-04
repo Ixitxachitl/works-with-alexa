@@ -19,7 +19,6 @@ an ecobee on 2026-10-21.
 
 from __future__ import annotations
 
-import logging
 import math
 from decimal import Decimal
 from typing import Any
@@ -40,12 +39,10 @@ from .entity import (
     TEMPERATURE_UNITS,
     UNRECORDED_WITH_VALUE,
     WorksWithAlexaEntity,
-    selected_entities,
+    add_selected,
 )
 from .features import COLOR_BOUNDS, FIXED_RANGES, SET_COLOR, SET_TARGET_SETPOINT
-from .models import FEATURE_COLOR, Endpoint, Feature
-
-_LOGGER = logging.getLogger(__name__)
+from .models import Endpoint, Feature
 
 # A setpoint's bounds are Alexa's allowed range when the device sends one
 # (`Endpoint.setpoint_bounds`), else this fallback; the step is always from
@@ -60,16 +57,6 @@ _SETPOINT_BOUNDS = {
 # A range setpoint travels as a pair on the wire (Smart Home API
 # SetTargetTemperature), so writing one half sends the other half unchanged.
 _SETPOINT_PAIR = {"lowerSetpoint": "upperSetpoint", "upperSetpoint": "lowerSetpoint"}
-
-
-def _float_or_none(value: Any) -> float | None:
-    """A reading as a float, or None when there is none or it is not numeric."""
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _on_steps(low: float, high: float, step: float) -> tuple[float, float] | None:
@@ -90,61 +77,54 @@ async def async_setup_entry(
     entry: WorksWithAlexaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator = entry.runtime_data
-
-    # A bounded, writable range is a number; a thermostat's setpoints are one number
-    # each, raw. Each half of a range pair knows the other, so a write sends the
-    # other's pending value.
-    entities: list[NumberEntity] = []
-    setpoints: dict[tuple[str, str], WorksWithAlexaSetpoint] = {}
-    colors: dict[str, dict[str, WorksWithAlexaColorComponent]] = {}
-    for endpoint, feature, prop in selected_entities(coordinator, "number"):
-        if feature.name in FIXED_RANGES:
-            entities.append(WorksWithAlexaFixedRangeNumber(coordinator, endpoint, feature))
-        elif feature.name == FEATURE_COLOR:
-            component = WorksWithAlexaColorComponent(coordinator, endpoint, feature, prop)
-            # One dict per endpoint, shared by its three components.
-            component.components = colors.setdefault(endpoint.endpoint_id, {})
-            component.components[prop] = component
-            entities.append(component)
-        elif prop is None:
-            entities.append(WorksWithAlexaNumber(coordinator, endpoint, feature))
-        else:
-            setpoint = WorksWithAlexaSetpoint(coordinator, endpoint, feature, prop)
-            setpoints[(endpoint.endpoint_id, prop)] = setpoint
-            entities.append(setpoint)
-    for (endpoint_id, prop), setpoint in setpoints.items():
-        if pair := _SETPOINT_PAIR.get(prop):
-            setpoint.sibling = setpoints.get((endpoint_id, pair))
-
-    _LOGGER.debug("Adding %d numbers", len(entities))
-    async_add_entities(entities)
+    add_selected(
+        entry, async_add_entities, "number",
+        WorksWithAlexaNumber,
+        WorksWithAlexaFixedRangeNumber,
+        WorksWithAlexaColorComponent,
+        WorksWithAlexaSetpoint,
+    )
 
 
-class WorksWithAlexaNumber(WorksWithAlexaEntity, NumberEntity):
-    """One writable range feature."""
+class _RawNumber(WorksWithAlexaEntity, NumberEntity):
+    """What every number here shares: a box, Alexa's value as its state, and bounds."""
 
     _attr_mode = NumberMode.BOX
     _unrecorded_attributes = UNRECORDED_WITH_VALUE
-    _wwa_operations = frozenset({"setRangeValue"})
+
+    def _set_bounds(self, low: float, high: float, step: float) -> None:
+        self._attr_native_min_value = low
+        self._attr_native_max_value = high
+        self._attr_native_step = step
+
+    @property
+    def native_value(self) -> float | None:
+        """Current value as Alexa reports it, even below the minimum while off.
+
+        ``None`` when there is no reading or it is not numeric.
+        """
+        try:
+            return float(self.reading)
+        except (TypeError, ValueError):
+            return None
+
+
+class WorksWithAlexaNumber(_RawNumber):
+    """One writable range feature."""
+
+    _wwa_kind = "range"
 
     def __init__(
         self,
         coordinator: WorksWithAlexaCoordinator,
         endpoint: Endpoint,
         feature: Feature,
+        prop: str | None = None,
     ) -> None:
-        super().__init__(coordinator, endpoint, feature)
-        self._attr_native_min_value = feature.minimum
-        self._attr_native_max_value = feature.maximum
-        self._attr_native_step = feature.step or 1
+        super().__init__(coordinator, endpoint, feature, prop)
         # Deliberately no device class or unit: "Degrees" carries no scale, and
         # guessing one would misreport the value outright (ref/07 Q3).
-
-    @property
-    def native_value(self) -> float | None:
-        """Current value as Alexa reports it, even below the minimum while off."""
-        return _float_or_none(self.reading)
+        self._set_bounds(feature.minimum, feature.maximum, feature.step or 1)
 
     async def async_set_native_value(self, value: float) -> None:
         # The API echoes back what it accepted; send an int where the step is
@@ -155,7 +135,7 @@ class WorksWithAlexaNumber(WorksWithAlexaEntity, NumberEntity):
         )
 
 
-class WorksWithAlexaFixedRangeNumber(WorksWithAlexaEntity, NumberEntity):
+class WorksWithAlexaFixedRangeNumber(_RawNumber):
     """One writable value on Alexa's fixed scale: brightness, colour temperature,
     percentage or power level.
 
@@ -165,26 +145,19 @@ class WorksWithAlexaFixedRangeNumber(WorksWithAlexaEntity, NumberEntity):
     ``setPowerLevel`` follow Alexa's documentation and are not yet proven.
     """
 
-    _attr_mode = NumberMode.BOX
-    _unrecorded_attributes = UNRECORDED_WITH_VALUE
+    _wwa_kind = "fixed_range"
 
     def __init__(
         self,
         coordinator: WorksWithAlexaCoordinator,
         endpoint: Endpoint,
         feature: Feature,
+        prop: str | None = None,
     ) -> None:
-        super().__init__(coordinator, endpoint, feature)
+        super().__init__(coordinator, endpoint, feature, prop)
         self._fixed = FIXED_RANGES[feature.name]
-        self._wwa_operations = frozenset({self._fixed.operation})
-        self._attr_native_min_value = self._fixed.minimum
-        self._attr_native_max_value = self._fixed.maximum
-        self._attr_native_step = self._fixed.step
+        self._set_bounds(self._fixed.minimum, self._fixed.maximum, self._fixed.step)
         self._attr_native_unit_of_measurement = self._fixed.unit
-
-    @property
-    def native_value(self) -> float | None:
-        return _float_or_none(self.reading)
 
     async def async_set_native_value(self, value: float) -> None:
         payload = round(value)
@@ -193,7 +166,7 @@ class WorksWithAlexaFixedRangeNumber(WorksWithAlexaEntity, NumberEntity):
         )
 
 
-class WorksWithAlexaColorComponent(WorksWithAlexaEntity, NumberEntity):
+class WorksWithAlexaColorComponent(_RawNumber):
     """One component of a colour feature: hue, saturation or brightness, raw.
 
     ``setColor`` takes all three at once as ``{"color": {hue, saturation,
@@ -206,9 +179,7 @@ class WorksWithAlexaColorComponent(WorksWithAlexaEntity, NumberEntity):
     brightness of 1.0 after accepting another, and the entity shows that.
     """
 
-    _attr_mode = NumberMode.BOX
-    _unrecorded_attributes = UNRECORDED_WITH_VALUE
-    _wwa_operations = frozenset({SET_COLOR})
+    _wwa_kind = "color"
 
     def __init__(
         self,
@@ -218,11 +189,7 @@ class WorksWithAlexaColorComponent(WorksWithAlexaEntity, NumberEntity):
         prop: str,
     ) -> None:
         super().__init__(coordinator, endpoint, feature, prop)
-        low, high, step = COLOR_BOUNDS[prop]
-        self._attr_native_min_value = low
-        self._attr_native_max_value = high
-        self._attr_native_step = step
-        self.components: dict[str, WorksWithAlexaColorComponent] = {prop: self}
+        self._set_bounds(*COLOR_BOUNDS[prop])
 
     def _reported(self) -> Any:
         feature = self.feature
@@ -234,13 +201,9 @@ class WorksWithAlexaColorComponent(WorksWithAlexaEntity, NumberEntity):
         color = feature.properties.get("colorStateValue")
         return None if isinstance(color, dict) else color
 
-    @property
-    def native_value(self) -> float | None:
-        return _float_or_none(self.reading)
-
     async def async_set_native_value(self, value: float) -> None:
         color: dict[str, float] = {}
-        for name, component in self.components.items():
+        for name, component in self.siblings.items():
             current = value if component is self else component.native_value
             if current is None:
                 # Sending a guess would change the light; refuse instead.
@@ -251,7 +214,7 @@ class WorksWithAlexaColorComponent(WorksWithAlexaEntity, NumberEntity):
         await self.async_control(SET_COLOR, {"color": color}, assume=value)
 
 
-class WorksWithAlexaSetpoint(WorksWithAlexaEntity, NumberEntity):
+class WorksWithAlexaSetpoint(_RawNumber):
     """One setpoint of a thermostat feature, raw.
 
     Written with ``setTargetSetpoint`` keyed on the property name -- the rule
@@ -262,9 +225,7 @@ class WorksWithAlexaSetpoint(WorksWithAlexaEntity, NumberEntity):
     target itself was not reported back.
     """
 
-    _attr_mode = NumberMode.BOX
-    _unrecorded_attributes = UNRECORDED_WITH_VALUE
-    _wwa_operations = frozenset({SET_TARGET_SETPOINT})
+    _wwa_kind = "setpoint"
     _attr_device_class = NumberDeviceClass.TEMPERATURE
 
     def __init__(
@@ -275,27 +236,21 @@ class WorksWithAlexaSetpoint(WorksWithAlexaEntity, NumberEntity):
         prop: str,
     ) -> None:
         super().__init__(coordinator, endpoint, feature, prop)
-        self._scale = (feature.property_scale(prop) or feature.scale or "CELSIUS").upper()
+        self._scale = feature.scale_of(prop)
         unit = TEMPERATURE_UNITS.get(self._scale, UnitOfTemperature.CELSIUS)
         self._attr_native_unit_of_measurement = unit
         low, high, step = _SETPOINT_BOUNDS.get(unit, _SETPOINT_BOUNDS[UnitOfTemperature.CELSIUS])
         if (alexa := endpoint.setpoint_bounds(feature, prop)) is not None:
             low, high = _on_steps(*alexa, step) or (low, high)
-        self._attr_native_min_value = low
-        self._attr_native_max_value = high
-        self._attr_native_step = step
-        self.sibling: WorksWithAlexaSetpoint | None = None
-
-    @property
-    def native_value(self) -> float | None:
-        return _float_or_none(self.reading)
+        self._set_bounds(low, high, step)
 
     async def async_set_native_value(self, value: float) -> None:
         payload = {self._prop: {"value": value, "scale": self._scale}}
         # The other half is read through its own entity, so an unconfirmed
         # write to it is sent, not the polled value it replaced.
-        if self.sibling is not None and (current := self.sibling.native_value) is not None:
-            payload[self.sibling._prop] = {"value": current, "scale": self._scale}
+        pair = self.siblings.get(_SETPOINT_PAIR.get(self._prop))
+        if pair is not None and (current := pair.native_value) is not None:
+            payload[pair._prop] = {"value": current, "scale": self._scale}
         await self.async_control(
             SET_TARGET_SETPOINT, payload, assume=value
         )
