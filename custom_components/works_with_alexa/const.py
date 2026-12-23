@@ -26,6 +26,11 @@ USER_AGENT: Final = (
 # 403 HTML page. This is the Alexa app's own agent, as alexa-remote and openHAB's
 # amazonechocontrol send it.
 API_USER_AGENT: Final = "AppleWebKit PitanguiBridge/2.2.595606.0"
+# Also on every alexa.<domain> request: how Amazon asked clients like this one
+# to identify themselves (issue #11). Not on the token, cookie and registration
+# exchanges, which build their own headers.
+CLIENT_HEADER: Final = "x-amzn-client"
+CLIENT_ID: Final = "wwaamazondevices"
 
 # --- Endpoints ------------------------------------------------------------------
 # Domain must stay consistent with the domain the cookies were issued for, or
@@ -79,16 +84,29 @@ CONF_SCAN_INTERVAL: Final = "scan_interval"
 # kitbash; it is ignored.
 CONF_INCLUDE_ENDPOINTS: Final = "include_endpoints"
 CONF_INCLUDE_SCENES: Final = "include_scenes"
+# {automation id: name} of the selected scenes, so their buttons are built
+# without asking Amazon.
+CONF_SCENE_NAMES: Final = "scene_names"
 
-DEFAULT_SCAN_INTERVAL: Final = 60
-MIN_SCAN_INTERVAL: Final = 15
+# Stored in an entry only when it is not the default.
+DEFAULT_SCAN_INTERVAL: Final = 120
+MIN_SCAN_INTERVAL: Final = 60
+# The next read after a failed one, and after a second refusal in a row
+# (or the entry's own interval, if that is longer).
+RETRY_INTERVAL: Final = 60
+THROTTLED_INTERVAL: Final = 300
+# The read after a command waits this long, so a burst of commands shares one.
+COMMAND_READ_DELAY: Final = 5
 
 # Refresh 30 seconds before Amazon's reported access-token expiry.
 TOKEN_EXPIRY_MARGIN: Final = 30
 
-# Throttling is signalled in the response *body*, not the HTTP status (ref/00 §6).
+# Throttling can be signalled in the response *body* of an HTTP 200 (ref/00 §6),
+# not only by an HTTP 429. Compared in lower case. The last one is the end of
+# Amazon's UNOFFICIAL_CLIENT_TOO_MANY_REQUESTS.
 THROTTLE_MARKERS: Final = (
-    "ThrottlingException",
-    "Rate exceeded",
-    "Too many requests",
+    "throttlingexception",
+    "rate exceeded",
+    "too many requests",
+    "too_many_requests",
 )

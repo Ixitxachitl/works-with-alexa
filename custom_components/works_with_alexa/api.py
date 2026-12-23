@@ -43,6 +43,7 @@ from .queries import (
     ACTIVATE_SCENE_MUTATION,
     ENDPOINTS_QUERY,
     SCENES_QUERY,
+    SELECTED_ENDPOINTS_QUERY,
     SET_ENDPOINT_FEATURES_MUTATION,
     feature_control_request,
 )
@@ -135,7 +136,7 @@ class AmazonAlexaSession(SessionAuth):
         if status >= 400:
             self.emit("api.failed", level=logging.WARNING, path=path, status=status,
                       root_token_rejected=False, new_login_required=False)
-        raise_for_throttle(body)
+        raise_for_throttle(body, status)
 
         if status >= 400:
             raise ApiConnectionError(f"HTTP {status} from {url}")
@@ -227,10 +228,31 @@ class AmazonAlexaSession(SessionAuth):
                   response_name=automation.get("name"), response_type=automation.get("type"),
                   last_activated_at=automation.get("lastActivatedAt"), physical_execution_verified=False)
 
-    async def async_get_endpoints(self) -> dict[str, Endpoint]:
-        """Fetch every endpoint with its live state, in one request."""
-        data = await self._async_graphql(ENDPOINTS_QUERY, allow_null_fields=True)
-        items = (data.get("endpoints") or {}).get("items")
+    async def async_get_endpoints(
+        self, endpoint_ids: list[str] | None = None
+    ) -> dict[str, Endpoint]:
+        """Fetch endpoints with their live state, in one request.
+
+        ``None`` asks for the whole account, a list for exactly those endpoints.
+        One Amazon no longer knows is missing from the result; the others are
+        not affected.
+        """
+        if endpoint_ids is None:
+            data = await self._async_graphql(ENDPOINTS_QUERY, allow_null_fields=True)
+            items = (data.get("endpoints") or {}).get("items")
+        else:
+            data = await self._async_graphql(
+                SELECTED_ENDPOINTS_QUERY, {"ids": endpoint_ids}, allow_null_fields=True
+            )
+            answer = data.get("listEndpoints") or {}
+            items = answer.get("endpoints")
+            if answer.get("completeResult") is False:
+                # Never seen from Amazon. The answer is used as it is: a missing
+                # endpoint becomes unavailable by itself, and failing the read
+                # would take every other one with it.
+                event(_LOGGER, "endpoints.incomplete", level=logging.WARNING,
+                      asked=len(endpoint_ids),
+                      returned=len(items) if isinstance(items, list) else None)
         if not isinstance(items, list):
             # A never-null endpoint field left null (`id`, `endpointReports`) nulls
             # that endpoint, and GraphQL then nulls the whole `[Endpoint!]` list:

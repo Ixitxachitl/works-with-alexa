@@ -37,6 +37,8 @@ _LOGGER = logging.getLogger(__name__)
 # report back through a poll or two, short enough that a command the device
 # silently ignored heals itself rather than showing a lie indefinitely.
 OPTIMISTIC_TIMEOUT = 30.0
+# A value still unconfirmed this long after its command gets one more read.
+OPTIMISTIC_CHECK = 15.0
 
 # ``thermostat`` and ``temperatureSensor`` declare their scale explicitly; a bare
 # ``range`` feature does not, even when its unit is "Degrees" (ref/07, Q3).
@@ -109,9 +111,10 @@ def _same_value(reported: Any, assumed: Any) -> bool:
 class _OptimisticState:
     """One pending value, retaining earlier attempts for correct rollback."""
 
-    def __init__(self, value: Any, deadline: float, previous: _OptimisticState | None = None) -> None:
+    def __init__(self, value: Any, now: float, previous: _OptimisticState | None = None) -> None:
         self.value = value
-        self.deadline = deadline
+        self.check_at = now + OPTIMISTIC_CHECK
+        self.deadline = now + OPTIMISTIC_TIMEOUT
         self.previous = previous
         self.rejected = False
 
@@ -253,7 +256,7 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
 
     def _assume(self, value: Any) -> _OptimisticState:
         """Hold a value locally until the device confirms it or it goes stale."""
-        record = _OptimisticState(value, time.monotonic() + OPTIMISTIC_TIMEOUT, self._pending)
+        record = _OptimisticState(value, time.monotonic(), self._pending)
         self._pending = record
         self._schedule_expiry()
         event(_LOGGER, "optimistic.applied", feature=self._key)
@@ -278,12 +281,17 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
 
     @callback
     def _schedule_expiry(self) -> None:
-        """Revert a stale assumption even when the polling interval is longer."""
+        """Arm the pending value's next stop: the check while it is still ahead, else the deadline.
+
+        The deadline reverts a stale assumption even when the polling interval
+        is longer.
+        """
         self._cancel_timer()
-        if self._pending is not None and not self._removed:
-            self._cancel_expiry = async_call_later(
-                self.hass, max(0.0, self._pending.deadline - time.monotonic()), self._expire
-            )
+        pending = self._pending
+        if pending is not None and not self._removed:
+            now = time.monotonic()
+            stop = pending.check_at if now < pending.check_at else pending.deadline
+            self._cancel_expiry = async_call_later(self.hass, max(0.0, stop - now), self._expire)
 
     @callback
     def _expire(self, _now: Any) -> None:
@@ -293,6 +301,9 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
         if expired:
             self._pending = None
             event(_LOGGER, "optimistic.expired", feature=self._key)
+        elif self._pending is not None and not _same_value(self._reported(), self._pending.value):
+            event(_LOGGER, "optimistic.unconfirmed", feature=self._key)
+            self.hass.async_create_task(self._async_request_read())
         self._schedule_expiry()
         if expired:
             self.async_write_ha_state()
@@ -309,6 +320,15 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
                 event(_LOGGER, "optimistic.confirmed" if confirmed else "optimistic.expired", feature=self._key)
         self._schedule_expiry()
         super()._handle_coordinator_update()
+
+    async def _async_request_read(self) -> None:
+        """Ask for a read soon, shared with every other entity that asks.
+
+        Not while the last read failed: the coordinator is then waiting on
+        purpose, and a read during a refusal would only lengthen that wait.
+        """
+        if self.coordinator.last_update_success:
+            await self.coordinator.async_request_refresh()
 
     async def async_control(self, operation: str, payload: dict[str, Any] | None, assume: Any) -> None:
         """Drive this feature, then refresh so the UI reflects the device.
@@ -354,4 +374,4 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
                 f"{operation} failed on {self._source.key}: {err}"
             ) from err
 
-        await self.coordinator.async_request_refresh()
+        await self._async_request_read()

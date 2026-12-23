@@ -37,11 +37,12 @@ from .dev_logging import async_enable_evidence_logging, event
 from .identity import account_id, is_email
 from .const import (
     CONF_DEVICE_SERIAL, CONF_DIRECTED_ID, CONF_INCLUDE_ENDPOINTS, CONF_INCLUDE_SCENES,
-    CONF_MAC_DMS, CONF_REFRESH_TOKEN, CONF_SCAN_INTERVAL, CONF_URL, DEFAULT_DOMAIN,
-    DEFAULT_SCAN_INTERVAL, DOMAIN, MARKETPLACES, MIN_SCAN_INTERVAL,
+    CONF_MAC_DMS, CONF_REFRESH_TOKEN, CONF_SCAN_INTERVAL, CONF_SCENE_NAMES, CONF_URL,
+    DEFAULT_DOMAIN, DEFAULT_SCAN_INTERVAL, DOMAIN, MARKETPLACES, MIN_SCAN_INTERVAL,
 )
+from .coordinator import scan_interval
 from .features import endpoint_choices
-from .scenes import scene_choices
+from .scenes import AlexaScene, scene_choices
 from .protocol import AuthError, WorksWithAlexaError
 
 if TYPE_CHECKING:
@@ -74,9 +75,13 @@ def _checkbox_form(
     choices: dict[str, str],
     default: Any,
     *,
+    errors: dict[str, str] | None = None,
     last_step: bool | None = None,
 ) -> ConfigFlowResult:
-    """One checkbox list, every choice visible: optional, so submitting nothing is allowed."""
+    """One checkbox list, every choice visible: optional, so submitting nothing is allowed.
+
+    Its submission always carries ``key``: Home Assistant fills in the default.
+    """
     selector = SelectSelector(
         SelectSelectorConfig(
             options=[{"value": value, "label": label} for value, label in choices.items()],
@@ -88,8 +93,27 @@ def _checkbox_form(
         step_id=step_id,
         data_schema=vol.Schema({vol.Optional(key, default=default): selector}),
         description_placeholders={"count": str(len(choices))},
+        errors=errors,
         last_step=last_step,
     )
+
+
+def _nothing_listed(
+    flow: ConfigFlow | OptionsFlowWithReload, step_id: str, error: str
+) -> ConfigFlowResult:
+    """The step without its list, saying why. Its submission carries no choice (``{}``)."""
+    return flow.async_show_form(
+        step_id=step_id, data_schema=vol.Schema({}),
+        errors={"base": error}, description_placeholders={"count": "0"},
+    )
+
+
+def _scene_options(ticked: list[str], offered: dict[str, AlexaScene]) -> dict[str, Any]:
+    """The options for the ticked scenes: their ids, and the names their buttons take."""
+    return {
+        CONF_INCLUDE_SCENES: ticked,
+        CONF_SCENE_NAMES: {automation_id: offered[automation_id].name for automation_id in ticked},
+    }
 
 
 class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -97,12 +121,14 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
     # 1.2: the account identity is stored as a one-way key, never the email.
-    MINOR_VERSION = 2
+    # 1.3: the selected scenes' names are stored; intervals under the new default dropped.
+    MINOR_VERSION = 3
 
     def __init__(self) -> None:
         self._config: dict[str, Any] = {}
         self._choices: dict[str, str] = {}
-        self._scene_choices: dict[str, str] = {}
+        # None until the user asks for the scenes and Amazon lists them.
+        self._scenes: dict[str, AlexaScene] | None = None
         self._endpoints: dict[str, Any] | None = None
         self._direct_enrollment: DirectEnrollment | None = None
         self._direct_credentials: dict[str, Any] | None = None
@@ -297,7 +323,10 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
 
         self._choices = endpoint_choices(self._endpoints)
         if not self._choices:
-            return await self.async_step_scenes()
+            # Nothing to choose is an empty choice, not a missing one: a missing
+            # one means everything, and would read the whole account at every poll.
+            self._config[CONF_INCLUDE_ENDPOINTS] = []
+            return await self.async_step_scenes_offer()
 
         return self.async_show_menu(
             step_id="select_devices",
@@ -311,7 +340,7 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
         """Tick the devices to expose raw, starting from none."""
         if user_input is not None:
             self._config[CONF_INCLUDE_ENDPOINTS] = user_input[CONF_INCLUDE_ENDPOINTS]
-            return await self.async_step_scenes()
+            return await self.async_step_scenes_offer()
 
         # Starts empty: opting in beats opting out when the account carries
         # far more devices than anyone wants in Home Assistant.
@@ -322,25 +351,49 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Bring in every device the account offers."""
         self._config[CONF_INCLUDE_ENDPOINTS] = list(self._choices)
-        return await self.async_step_scenes()
+        return await self.async_step_scenes_offer()
 
     async def async_step_devices_none(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Set the account up with no devices; add them later from options."""
         self._config[CONF_INCLUDE_ENDPOINTS] = []
-        return await self.async_step_scenes()
+        return await self.async_step_scenes_offer()
+
+    async def async_step_scenes_offer(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer the scenes; Amazon is asked for them only when the user wants them."""
+        return self.async_show_menu(step_id="scenes_offer", menu_options=["scenes", "finish"])
+
+    async def async_step_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Finish without scenes; they can be added from the options later."""
+        return self._create_entry()
 
     async def async_step_scenes(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Choose scenes independently; every scene starts unselected."""
+        """List the account's scenes once, every one unticked.
+
+        No list, for whatever reason, never costs the user the sign-in: the form
+        says so and its submission finishes without scenes.
+        """
         if user_input is not None:
-            self._config[CONF_INCLUDE_SCENES] = user_input.get(CONF_INCLUDE_SCENES, [])
+            self._config.update(
+                _scene_options(user_input.get(CONF_INCLUDE_SCENES, []), self._scenes or {}))
             return self._create_entry()
-        if not self._scene_choices:
-            return self._create_entry()
-        return _checkbox_form(self, "scenes", CONF_INCLUDE_SCENES, self._scene_choices, list)
+        if self._scenes is None:
+            try:
+                async with self._signed_in(self._direct_credentials) as session:
+                    self._scenes = await session.async_get_scenes()
+            except WorksWithAlexaError as err:
+                _LOGGER.warning("Could not list Alexa scenes for setup: %s", err)
+                return _nothing_listed(self, "scenes", "scenes_unavailable")
+        if not self._scenes:
+            return _nothing_listed(self, "scenes", "no_scenes")
+        return _checkbox_form(self, "scenes", CONF_INCLUDE_SCENES, scene_choices(self._scenes), list)
 
     def _create_entry(self) -> ConfigFlowResult:
         """Write the entry from what the flow has gathered."""
@@ -348,15 +401,16 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
         # this flow's unique id; the credentials are the ones it verified.
         credentials = self._direct_credentials
         data = self._entry_data(credentials, self.unique_id)
-        options: dict[str, Any] = {
-            CONF_SCAN_INTERVAL: self._config[CONF_SCAN_INTERVAL]
-        }
+        options: dict[str, Any] = {}
+        if self._config[CONF_SCAN_INTERVAL] != DEFAULT_SCAN_INTERVAL:
+            options[CONF_SCAN_INTERVAL] = self._config[CONF_SCAN_INTERVAL]
         # Absent entirely means "everything", which is what a failed listing
         # falls back to. An empty list means the user deliberately chose none.
         if CONF_INCLUDE_ENDPOINTS in self._config:
             options[CONF_INCLUDE_ENDPOINTS] = self._config[CONF_INCLUDE_ENDPOINTS]
 
         options[CONF_INCLUDE_SCENES] = self._config.get(CONF_INCLUDE_SCENES, [])
+        options[CONF_SCENE_NAMES] = self._config.get(CONF_SCENE_NAMES, {})
 
         # No email in the title either: the title is stored with the entry.
         title = "Works with Alexa"
@@ -392,7 +446,7 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
                 credentials.update(refresh_token=session.refresh_token, mac_dms=session.mac_dms)
 
     async def _async_list(self, session: Any) -> None:
-        """Every endpoint and scene on the account, for the pickers.
+        """Every endpoint on the account, for the device picker.
 
         A listing failure leaves ``_endpoints`` as ``None``: the device picker
         then takes everything.
@@ -402,12 +456,6 @@ class WorksWithAlexaConfigFlow(ConfigFlow, domain=DOMAIN):
         except WorksWithAlexaError as err:
             _LOGGER.warning("Could not list devices to choose from: %s", err)
             self._endpoints = None
-            return
-        try:
-            self._scene_choices = scene_choices(await session.async_get_scenes())
-        except WorksWithAlexaError:
-            _LOGGER.warning("Could not list Alexa scenes for setup")
-            self._scene_choices = {}
 
     # --- reauth -------------------------------------------------------------
 
@@ -430,7 +478,9 @@ class WorksWithAlexaOptionsFlow(OptionsFlowWithReload):
     """Runtime options that need no reauth."""
 
     def __init__(self) -> None:
-        self._pending_include: list[str] | None = None
+        # What the scene form shows, so its submission can store the names. None
+        # until a list was asked for: there is nothing to submit yet.
+        self._offered_scenes: dict[str, AlexaScene] | None = None
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -438,7 +488,7 @@ class WorksWithAlexaOptionsFlow(OptionsFlowWithReload):
         """Expose device and scene management immediately after setup."""
         event(_LOGGER, "options.opened", entry_id=self.config_entry.entry_id)
         return self.async_show_menu(
-            step_id="init", menu_options=["devices", "polling", "sign_in"],
+            step_id="init", menu_options=["devices", "scenes", "polling", "sign_in"],
         )
 
     async def async_step_sign_in(self, user_input=None) -> ConfigFlowResult:
@@ -451,12 +501,11 @@ class WorksWithAlexaOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         if user_input is not None:
-            return self._save(scan_interval=user_input[CONF_SCAN_INTERVAL])
+            return self._save({CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL]})
         return self.async_show_form(
             step_id="polling",
             data_schema=vol.Schema({
-                vol.Required(CONF_SCAN_INTERVAL, default=self.config_entry.options.get(
-                    CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)):
+                vol.Required(CONF_SCAN_INTERVAL, default=scan_interval(self.config_entry)):
                     vol.All(int, vol.Range(min=MIN_SCAN_INTERVAL)),
             }),
         )
@@ -464,19 +513,27 @@ class WorksWithAlexaOptionsFlow(OptionsFlowWithReload):
     async def async_step_devices(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Edit device checkboxes, then continue to scene checkboxes."""
+        """Edit device checkboxes, from a read of the whole account.
+
+        The coordinator only holds the chosen devices, so it cannot offer the others.
+        """
         coordinator = getattr(self.config_entry, "runtime_data", None)
         if coordinator is None:
-            return self.async_show_form(
-                step_id="devices", data_schema=vol.Schema({}),
-                errors={"base": "entry_unavailable"}, description_placeholders={"count": "0"},
-            )
-        if user_input is not None:
-            self._pending_include = user_input.get(CONF_INCLUDE_ENDPOINTS, [])
-            return await self.async_step_scenes()
+            return _nothing_listed(self, "devices", "entry_unavailable")
+        # Only a form that listed devices submits this key. Saving without it
+        # would store an empty choice and remove every device.
+        if user_input is not None and CONF_INCLUDE_ENDPOINTS in user_input:
+            return self._save({CONF_INCLUDE_ENDPOINTS: user_input[CONF_INCLUDE_ENDPOINTS]})
 
-        await coordinator.async_request_refresh()
-        choices = endpoint_choices(coordinator.data or {})
+        try:
+            choices = endpoint_choices(await coordinator.session.async_get_endpoints())
+        except AuthError as err:
+            return self._reauthenticate(err)
+        except WorksWithAlexaError as err:
+            _LOGGER.warning("Could not list devices to choose from: %s", err)
+            choices = {}
+        if not choices:
+            return _nothing_listed(self, "devices", "cannot_connect")
 
         selected = self.config_entry.options.get(CONF_INCLUDE_ENDPOINTS)
         if selected is None:
@@ -493,42 +550,54 @@ class WorksWithAlexaOptionsFlow(OptionsFlowWithReload):
                 endpoint_id for endpoint_id in choices if endpoint_id in selected
             ]
         return _checkbox_form(
-            self, "devices", CONF_INCLUDE_ENDPOINTS, choices, default, last_step=False
-        )
+            self, "devices", CONF_INCLUDE_ENDPOINTS, choices, default, last_step=True)
 
     async def async_step_scenes(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Separate scene selection; missing options mean all off."""
+        """Edit scene checkboxes. Opening this page is what asks Amazon for the scenes."""
         coordinator = getattr(self.config_entry, "runtime_data", None)
-        if coordinator is None or not coordinator.scenes_available:
-            # Keep stored choices during an outage or while the entry is unloaded.
-            return self._save(self._pending_include)
-        choices = scene_choices(coordinator.scenes)
-        if user_input is not None:
-            return self._save(self._pending_include, user_input.get(CONF_INCLUDE_SCENES, []))
-        if not choices:
-            return self._save(self._pending_include)
-        selected = self.config_entry.options.get(CONF_INCLUDE_SCENES, [])
+        if coordinator is None:
+            self._offered_scenes = None  # Submit on this form lists them again
+            return _nothing_listed(self, "scenes", "entry_unavailable")
+        if user_input is not None and self._offered_scenes is not None:
+            if CONF_INCLUDE_SCENES not in user_input:
+                return self._save({})  # nothing was listed, so nothing changes
+            return self._save(
+                _scene_options(user_input[CONF_INCLUDE_SCENES], self._offered_scenes))
+
+        stored = coordinator.selected_scenes
+        errors: dict[str, str] = {}
+        try:
+            offered = await coordinator.session.async_get_scenes()
+        except AuthError as err:
+            return self._reauthenticate(err)
+        except WorksWithAlexaError as err:
+            _LOGGER.warning("Could not list Alexa scenes to choose from: %s", err)
+            errors["base"] = "cannot_connect"
+            offered = {}
+        # Without a list from Amazon the stored scenes stay, still ticked.
+        self._offered_scenes = offered or stored
+        if not self._offered_scenes:
+            return _nothing_listed(self, "scenes", errors.get("base", "no_scenes"))
+        choices = scene_choices(self._offered_scenes)
         return _checkbox_form(
             self, "scenes", CONF_INCLUDE_SCENES, choices,
-            [key for key in choices if key in selected], last_step=True,
+            [key for key in choices if key in stored], errors=errors, last_step=True,
         )
 
-    def _save(
-        self,
-        include: list[str] | None = None,
-        scenes: list[str] | None = None,
-        scan_interval: int | None = None,
-    ) -> ConfigFlowResult:
-        """Write options, keeping whatever this pass did not touch."""
-        options: dict[str, Any] = dict(self.config_entry.options)
-        if scan_interval is not None:
-            options[CONF_SCAN_INTERVAL] = scan_interval
-        if include is not None:
-            options[CONF_INCLUDE_ENDPOINTS] = include
-        if scenes is not None:
-            options[CONF_INCLUDE_SCENES] = scenes
+    def _reauthenticate(self, err: AuthError) -> ConfigFlowResult:
+        """Amazon refused the sign-in while listing: ask for a new one and close the page."""
+        auth_event("reauth.required", level=logging.ERROR, entry_id=self.config_entry.entry_id,
+                   stage=err.stage, root_token_rejected=err.root_token_rejected, trigger="options")
+        self.config_entry.async_start_reauth(self.hass)
+        return self.async_abort(reason="reauth_started")
+
+    def _save(self, changes: dict[str, Any]) -> ConfigFlowResult:
+        """Write options, keeping whatever this page did not touch."""
+        options: dict[str, Any] = {**self.config_entry.options, **changes}
+        if options.get(CONF_SCAN_INTERVAL) == DEFAULT_SCAN_INTERVAL:
+            del options[CONF_SCAN_INTERVAL]
         event(_LOGGER, "options.saved", entry_id=self.config_entry.entry_id,
               selected_devices=len(options.get(CONF_INCLUDE_ENDPOINTS, [])),
               selected_scenes=len(options.get(CONF_INCLUDE_SCENES, [])),

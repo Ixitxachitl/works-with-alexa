@@ -34,6 +34,8 @@ from .const import (
     API_USER_AGENT,
     APP_NAME,
     APP_VERSION,
+    CLIENT_HEADER,
+    CLIENT_ID,
     COOKIE_EXCHANGE_PATH,
     CSRF_PATHS,
     USER_AGENT,
@@ -150,6 +152,7 @@ class SessionAuth:
             "Content-Type": "application/json; charset=utf-8",
             "Origin": f"https://alexa.{self._domain}",
             "Referer": f"https://alexa.{self._domain}/spa/index.html",
+            CLIENT_HEADER: CLIENT_ID,
         }
         if self._csrf:
             headers["csrf"] = self._csrf
@@ -357,9 +360,7 @@ class SessionAuth:
                             root_token_rejected=True,
                         )
                         raise self._terminal_auth_error
-                    raise_for_throttle(body)
-                    if status == 429:
-                        raise ThrottledError("Amazon is rate-limiting token refresh")
+                    raise_for_throttle(body, status)
                     if status >= 400:
                         raise ApiConnectionError(f"Token refresh returned HTTP {status}")
                     try:
@@ -479,7 +480,7 @@ class SessionAuth:
             self.check_active()
             if status in (401, 403):
                 raise AuthError("Web-cookie exchange rejected the session context", stage="cookies")
-            raise_for_throttle(body)
+            raise_for_throttle(body, status)
             if status >= 400:
                 raise ApiConnectionError(f"Cookie exchange returned HTTP {status}")
             document = parse_json(body)

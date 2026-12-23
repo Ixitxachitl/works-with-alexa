@@ -28,13 +28,17 @@ from .const import (
     CONF_INCLUDE_ENDPOINTS,
     CONF_INCLUDE_SCENES,
     CONF_REFRESH_TOKEN,
+    CONF_SCAN_INTERVAL,
+    CONF_SCENE_NAMES,
+    DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    RETRY_INTERVAL,
 )
 from .coordinator import WorksWithAlexaCoordinator
 from .dev_logging import async_enable_evidence_logging, event
 from .features import READ_ONLY_PLATFORMS, writable_feature_keys
 from .identity import account_id, is_email
-from .protocol import AuthError, WorksWithAlexaError
+from .protocol import AuthError, ThrottledError, WorksWithAlexaError
 from .scenes import scene_unique_id, scenes_device_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,17 +59,36 @@ type WorksWithAlexaConfigEntry = ConfigEntry[WorksWithAlexaCoordinator]
 async def async_migrate_entry(
     hass: HomeAssistant, entry: WorksWithAlexaConfigEntry
 ) -> bool:
-    """Replace a stored account email with its one-way key (entry 1.1 -> 1.2).
+    """Bring an entry to 1.3, in one update.
+
+    1.1 -> 1.2 replaces a stored account email with its one-way key; 1.2 -> 1.3
+    moves the polling interval to the new default and stores the scenes' names.
+    """
+    if entry.version != 1:
+        return False
+    if entry.minor_version >= 3:
+        return True
+    changes: dict = {"minor_version": 3}
+    if entry.minor_version < 2:
+        changes.update(_without_email(entry))
+    options = _options_for_1_3(hass, entry)
+    if options != entry.options:
+        changes["options"] = options
+    hass.config_entries.async_update_entry(entry, **changes)
+    event(_LOGGER, "entry.migrated", entry_id=entry.entry_id, minor_version=3,
+          identity_replaced="data" in changes or "unique_id" in changes,
+          options_changed="options" in changes)
+    return True
+
+
+def _without_email(entry: WorksWithAlexaConfigEntry) -> dict:
+    """The changes that replace a stored account email with its one-way key.
 
     0.1.0 stored the account email as the unique id, as ``directed_id`` and in
     the generated title. The key keeps duplicate and same-account checks
     working; the email is no longer kept anywhere in the entry.
     """
-    if entry.version != 1:
-        return False
-    if entry.minor_version >= 2:
-        return True
-    changes: dict = {"minor_version": 2}
+    changes: dict = {}
     email = entry.data.get(CONF_DIRECTED_ID)
     if is_email(email):
         changes["data"] = {**entry.data, CONF_DIRECTED_ID: account_id(email)}
@@ -78,10 +101,30 @@ async def async_migrate_entry(
         for value in (email, entry.unique_id) if is_email(value)
     }:
         changes["title"] = "Works with Alexa"
-    hass.config_entries.async_update_entry(entry, **changes)
-    event(_LOGGER, "entry.migrated", entry_id=entry.entry_id, minor_version=2,
-          identity_replaced="data" in changes or "unique_id" in changes)
-    return True
+    return changes
+
+
+def _options_for_1_3(hass: HomeAssistant, entry: WorksWithAlexaConfigEntry) -> dict:
+    """The entry's options for 1.3.
+
+    Every older entry stores an interval, chosen or not. One under the new
+    default is dropped, once; the user can choose a shorter one again. The
+    scenes are no longer polled, so their names come from the buttons' registry
+    entries: ``original_name`` is Alexa's name, whatever the user renamed.
+    """
+    options = dict(entry.options)
+    if options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL) < DEFAULT_SCAN_INTERVAL:
+        del options[CONF_SCAN_INTERVAL]
+    if selected := options.get(CONF_INCLUDE_SCENES):
+        entities = er.async_get(hass)
+        names = options[CONF_SCENE_NAMES] = {}
+        for automation_id in selected:
+            entity_id = entities.async_get_entity_id(
+                Platform.BUTTON, DOMAIN, scene_unique_id(entry.entry_id, automation_id)
+            )
+            row = entities.async_get(entity_id) if entity_id else None
+            names[automation_id] = (row and row.original_name) or automation_id
+    return options
 
 
 async def async_setup_entry(
@@ -113,7 +156,11 @@ async def async_setup_entry(
     except WorksWithAlexaError as err:
         auth_event("setup.retry_required", level=logging.WARNING, entry_id=entry.entry_id,
                    error_type=type(err).__name__)
-        raise ConfigEntryNotReady(str(err)) from err
+        not_ready = ConfigEntryNotReady(str(err))
+        if isinstance(err, ThrottledError):
+            # Set, not passed: 2026.3 takes no such argument, and ignores it.
+            not_ready.retry_after = RETRY_INTERVAL
+        raise not_ready from err
 
     coordinator = WorksWithAlexaCoordinator(hass, entry, session)
     # Fail setup here rather than after the platforms are up, so a bad first poll

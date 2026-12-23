@@ -69,8 +69,8 @@ thing a device can do into one Home Assistant entity.
   the value Alexa reports. Nothing is assembled, held or guessed.
 - **You choose the devices.** Only the devices you tick come into Home Assistant.
 - **Scenes.** Each Alexa scene you tick becomes a button.
-- **Polled.** Alexa does not push changes. The integration asks on a timer, every 60 seconds unless
-  you change it.
+- **Polled.** Alexa does not push changes. The integration asks on a timer, and only about the
+  devices you chose. See [Commands and polling](#commands-and-polling).
 
 Building whole devices from these entities (a fan from a power switch, a speed dropdown and a
 direction dropdown, say) is left to you, or to the companion integration
@@ -134,7 +134,8 @@ You sign in on Amazon, in your own browser. Passwords and verification codes sta
    <img src="../protected-assets/screenshots/signin_landing_page_copy_address.jpg" alt="Amazon's SORRY page with a dog after sign-in, with the address bar outlined in red: copy this address" width="250">
 
 5. Choose devices: individually, all of them, or none for now.
-6. Choose scenes, if the account has any. They all start unticked.
+6. Select **Add scenes** to choose from the account's scenes, or **Finish** to do without. You can
+   add scenes later in [Options](#options).
 
 Good to know:
 
@@ -222,8 +223,10 @@ Device entities also carry these attributes, each left out when Alexa sends noth
 
 ## Scenes
 
-Scenes have their own list during setup, after the device list, and in Options.
+Scenes have their own list: behind **Add scenes** at the end of setup, and in Options.
 
+- The list is read from Alexa only when you open it, never on a timer. The buttons work without it.
+- A scene you rename in Alexa keeps its old name here until you open the list in Options and submit.
 - They start entirely unticked, including on installations that existed before scenes were added.
   Adding all devices does not tick any scene.
 - Each ticked scene becomes a `button` entity. All of them sit under one device card named
@@ -235,11 +238,14 @@ Scenes have their own list during setup, after the device list, and in Options.
 
 Open **Settings**, then **Devices & services**, then **Works with Alexa**, and select the gear.
 
-- **Add, edit or remove devices** opens the device list with your current choices ticked. Select
-  **Next** for the scene list, then submit to save both.
+- **Add, edit or remove devices** reads the account's devices and shows them with your current
+  choices ticked.
+- **Add or remove scenes** does the same for scenes. A scene that no longer exists in Alexa is not
+  shown, and its button goes when you submit.
+- If a list cannot be read, the page says so and your saved choices are kept.
 - Unticking a device or a scene removes its entities from Home Assistant.
-- **Polling interval** changes only how often Alexa is asked. The default is 60 seconds and the
-  minimum is 15.
+- **Polling interval** changes only how often Alexa is asked. See
+  [Commands and polling](#commands-and-polling).
 - **Amazon sign-in** replaces the sign-in. See
   [Sign-in and what is stored](#sign-in-and-what-is-stored).
 
@@ -249,10 +255,15 @@ Saving reloads this integration, when anything changed, without signing in again
 
 Alexa does not push changes to anyone, so the integration asks.
 
-- **One question per interval.** Each poll is one query for the whole account, plus the scene
-  list. The default interval is 60 seconds and the minimum is 15.
-- **A refresh after a command.** A successful command asks Alexa again right away. Opening the
-  device list in Options does too.
+- **One question per interval.** Each poll is one query, about the devices you chose and nothing
+  else. With no device chosen there is no poll. The interval is 2 minutes by default and 1 minute at
+  least.
+- **A read after a command.** Alexa is asked again about 5 seconds after a command. Commands sent
+  close together share that read. A value still not confirmed after 15 seconds gets one more.
+- **Longer waits while Amazon refuses.** After a failed read the next one follows a minute later. If
+  that fails too, the usual interval applies again. If Amazon says "too many requests" twice in a
+  row, the integration waits 5 minutes each time, or your interval if that is longer, until it is
+  answered again. Entities are unavailable meanwhile.
 - **Controls respond at once.** A switch, select, number, thermostat setting or lock shows its new
   value before the request leaves. The next poll that matches confirms it.
 - **A failed command rolls back**, without overwriting a newer request.
@@ -302,7 +313,8 @@ The device reports `0` to Alexa while it is off, and the entity shows what Alexa
 [Values are shown as Alexa reports them](#values-are-shown-as-alexa-reports-them).
 
 **A change made at the device shows up late.**
-State is polled. Lower the polling interval in [Options](#options), down to 15 seconds.
+State is polled. You can lower the polling interval in [Options](#options). Its limits are in
+[Commands and polling](#commands-and-polling).
 
 **A device I unplugged still shows its last state.**
 Its maker's cloud is still reporting that state to Alexa. `reachable` is Alexa's flag, not proof

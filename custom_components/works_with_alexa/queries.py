@@ -75,10 +75,7 @@ mutation ActivateScene($input: ActivateAutomationInput!) {
 # deprecated fields, 2026-11-10); both gave the same name on every endpoint, live,
 # the same day, in a separate read. This document, with `friendlyNameObject` and
 # `endpointReports` together, was proven live on 2026-11-10.
-ENDPOINTS_QUERY = """
-query Endpoints {
-  endpoints(endpointsQueryParams: {paginationParams: {disablePagination: true}}) {
-    items {
+_ENDPOINT_SELECTION = """
       id
       friendlyNameObject { value { text } }
       displayCategories { primary { value } }
@@ -147,9 +144,28 @@ query Endpoints {
           }
         }
       }
-    }
-  }
-}
+"""
+
+# The whole account: setup, the device picker, and an entry with no stored choice.
+ENDPOINTS_QUERY = f"""
+query Endpoints {{
+  endpoints(endpointsQueryParams: {{paginationParams: {{disablePagination: true}}}}) {{
+    items {{{_ENDPOINT_SELECTION}    }}
+  }}
+}}
+"""
+
+# Only the endpoints asked for, with the same selection: every regular poll.
+# Proven live on 2026-12-23 with 85 ids in one read, endpoints of every reporter
+# included. An id Amazon does not know is simply missing from the answer, and
+# the order is not that of the whole-account document.
+SELECTED_ENDPOINTS_QUERY = f"""
+query SelectedEndpoints($ids: [String]) {{
+  listEndpoints(listEndpointsInput: {{endpointIds: $ids, paginationParams: {{disablePagination: true}}}}) {{
+    completeResult
+    endpoints {{{_ENDPOINT_SELECTION}    }}
+  }}
+}}
 """
 
 # Writes. `instance` is the field all three reference implementations omit, and

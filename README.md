@@ -137,7 +137,7 @@ Setup is one sign-in on Amazon, then a list of your devices to tick.
 2. Choose your Amazon marketplace, open the sign-in link in a separate browser tab and sign in on
    Amazon.
 3. Copy the address of the page Amazon lands on, and paste it into Home Assistant.
-4. Tick the devices and scenes you want.
+4. Tick the devices you want. Then add scenes as well, or finish without them.
 
 <details><summary><ins>Details</ins></summary>
 
@@ -166,7 +166,7 @@ These are the limits to know before you rely on this integration.
 - It uses Amazon's unofficial Alexa API, the one the Alexa app uses. Amazon can change or block
   it at any time.
 - Everything goes through Amazon's cloud. There is no local control.
-- State is checked on a timer, every 60 seconds unless you change it. Alexa does not push changes.
+- State is checked on a timer, every 2 minutes unless you change it. Alexa does not push changes.
 - It shows what Alexa reports, as Alexa reports it. Some devices report `0` for every setting
   while they are off.
 - It makes one entity per feature. There are no `fan`, `climate` or `cover` entities here.

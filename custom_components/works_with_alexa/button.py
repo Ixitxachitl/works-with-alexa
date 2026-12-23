@@ -10,10 +10,11 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import WorksWithAlexaConfigEntry
+from .auth_watch import auth_event
 from .const import DOMAIN
 from .coordinator import WorksWithAlexaCoordinator
 from .dev_logging import event, operation
-from .protocol import WorksWithAlexaError
+from .protocol import AuthError, WorksWithAlexaError
 from .scenes import AlexaScene, scene_unique_id, scenes_device_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,7 +56,6 @@ class WorksWithAlexaSceneButton(CoordinatorEntity[WorksWithAlexaCoordinator], Bu
     def available(self) -> bool:
         return (
             super().available
-            and self.coordinator.scenes_available is True
             and self._automation_id in self.coordinator.selected_scenes
         )
 
@@ -67,4 +67,12 @@ class WorksWithAlexaSceneButton(CoordinatorEntity[WorksWithAlexaCoordinator], Bu
             try:
                 await self.coordinator.session.async_activate_scene(self._automation_id)
             except WorksWithAlexaError as err:
+                if isinstance(err, AuthError):
+                    # An entry with scenes only never polls, so nothing else
+                    # would ask the user to sign in again.
+                    entry = self.coordinator.config_entry
+                    auth_event("reauth.required", level=logging.ERROR, entry_id=entry.entry_id,
+                               stage=err.stage, root_token_rejected=err.root_token_rejected,
+                               trigger="press")
+                    entry.async_start_reauth(self.hass)
                 raise HomeAssistantError("Alexa scene activation failed") from err
