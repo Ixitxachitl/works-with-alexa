@@ -26,9 +26,9 @@ USER_AGENT: Final = (
 # 403 HTML page. This is the Alexa app's own agent, as alexa-remote and openHAB's
 # amazonechocontrol send it.
 API_USER_AGENT: Final = "AppleWebKit PitanguiBridge/2.2.595606.0"
-# Also on every alexa.<domain> request: how Amazon asked clients like this one
-# to identify themselves (issue #11). Not on the token, cookie and registration
-# exchanges, which build their own headers.
+# How Amazon asked clients like this one to identify themselves (issue #11).
+# Only on state polls and commands, scene presses included: not on sign-in, the
+# CSRF pages, the account lookup or the lists that setup and options show.
 CLIENT_HEADER: Final = "x-amzn-client"
 CLIENT_ID: Final = "wwaamazondevices"
 

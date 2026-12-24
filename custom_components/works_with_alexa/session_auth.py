@@ -34,8 +34,6 @@ from .const import (
     API_USER_AGENT,
     APP_NAME,
     APP_VERSION,
-    CLIENT_HEADER,
-    CLIENT_ID,
     COOKIE_EXCHANGE_PATH,
     CSRF_PATHS,
     USER_AGENT,
@@ -152,7 +150,6 @@ class SessionAuth:
             "Content-Type": "application/json; charset=utf-8",
             "Origin": f"https://alexa.{self._domain}",
             "Referer": f"https://alexa.{self._domain}/spa/index.html",
-            CLIENT_HEADER: CLIENT_ID,
         }
         if self._csrf:
             headers["csrf"] = self._csrf

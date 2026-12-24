@@ -25,6 +25,8 @@ from yarl import URL
 
 from .const import (
     APP_VERSION,
+    CLIENT_HEADER,
+    CLIENT_ID,
     GRAPHQL_PATH,
 )
 from .models import Endpoint, parse_endpoint
@@ -82,6 +84,7 @@ class AmazonAlexaSession(SessionAuth):
         *,
         json_body: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
+        identify: bool = False,
         _retried: bool = False,
     ) -> Any:
         await self.async_ensure_token()
@@ -89,10 +92,13 @@ class AmazonAlexaSession(SessionAuth):
         started = session_auth.monotonic()
         path = URL(url).path
         http_id = uuid4().hex
+        headers = self.headers()
+        if identify:
+            headers[CLIENT_HEADER] = CLIENT_ID
         event(_LOGGER, "http.sent", method=method, path=path, retry=_retried, http_id=http_id)
         try:
             async with self._client.request(
-                method, url, json=json_body, params=params, headers=self.headers()
+                method, url, json=json_body, params=params, headers=headers
             ) as response:
                 body = await response.text()
                 status = response.status
@@ -130,6 +136,7 @@ class AmazonAlexaSession(SessionAuth):
                 url,
                 json_body=json_body,
                 params=params,
+                identify=identify,
                 _retried=True,
             )
 
@@ -156,6 +163,7 @@ class AmazonAlexaSession(SessionAuth):
         variables: dict[str, Any] | None = None,
         *,
         allow_null_fields: bool = False,
+        identify: bool = False,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {"query": query}
         if variables is not None:
@@ -163,7 +171,8 @@ class AmazonAlexaSession(SessionAuth):
         match = re.search(r"(?:query|mutation)\s+(\w+)", query)
         with logged_operation(_LOGGER, "graphql", operation=match.group(1) if match else "anonymous"):
             result = await self._async_request(
-                "POST", f"https://alexa.{self.domain}{GRAPHQL_PATH}", json_body=payload
+                "POST", f"https://alexa.{self.domain}{GRAPHQL_PATH}", json_body=payload,
+                identify=identify,
             )
             if isinstance(result, dict) and result.get("errors"):
                 errors = result["errors"]
@@ -220,6 +229,7 @@ class AmazonAlexaSession(SessionAuth):
                     "automationId": automation_id,
                     "automationType": "THIRD_PARTY_SCENE",
                 }},
+                identify=True,
             )
             automation = (data.get("activateAutomation") or {}).get("automation")
             if not automation:
@@ -229,20 +239,23 @@ class AmazonAlexaSession(SessionAuth):
                   last_activated_at=automation.get("lastActivatedAt"), physical_execution_verified=False)
 
     async def async_get_endpoints(
-        self, endpoint_ids: list[str] | None = None
+        self, endpoint_ids: list[str] | None = None, *, poll: bool = False
     ) -> dict[str, Endpoint]:
         """Fetch endpoints with their live state, in one request.
 
         ``None`` asks for the whole account, a list for exactly those endpoints.
         One Amazon no longer knows is missing from the result; the others are
-        not affected.
+        not affected. ``poll`` marks a state poll, which identifies this client to
+        Amazon; the lists that setup and options show do not.
         """
         if endpoint_ids is None:
-            data = await self._async_graphql(ENDPOINTS_QUERY, allow_null_fields=True)
+            data = await self._async_graphql(
+                ENDPOINTS_QUERY, allow_null_fields=True, identify=poll
+            )
             items = (data.get("endpoints") or {}).get("items")
         else:
             data = await self._async_graphql(
-                SELECTED_ENDPOINTS_QUERY, {"ids": endpoint_ids}, allow_null_fields=True
+                SELECTED_ENDPOINTS_QUERY, {"ids": endpoint_ids}, allow_null_fields=True, identify=poll
             )
             answer = data.get("listEndpoints") or {}
             items = answer.get("endpoints")
@@ -282,7 +295,7 @@ class AmazonAlexaSession(SessionAuth):
         )
         with logged_operation(_LOGGER, "feature.control", feature=feature_name, command=operation):
             data = await self._async_graphql(
-                SET_ENDPOINT_FEATURES_MUTATION, {"r": [request]}
+                SET_ENDPOINT_FEATURES_MUTATION, {"r": [request]}, identify=True
             )
             responses = data.get("setEndpointFeatures") or {}
             # Log status codes without the endpoint identifiers or raw payload.

@@ -2,8 +2,8 @@
 
 A ``motionSensor`` that reports a value becomes a motion binary sensor:
 ``DETECTED`` is on, ``NOT_DETECTED`` off, anything else unknown. Like every
-reading here it is polled; Alexa sends no push, so a short detection between
-two polls is not seen.
+reading here it is polled, and the integration does not listen for live updates,
+so a short detection between two polls is not seen.
 """
 
 from __future__ import annotations

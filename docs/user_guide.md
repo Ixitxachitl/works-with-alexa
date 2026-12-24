@@ -69,8 +69,8 @@ thing a device can do into one Home Assistant entity.
   the value Alexa reports. Nothing is assembled, held or guessed.
 - **You choose the devices.** Only the devices you tick come into Home Assistant.
 - **Scenes.** Each Alexa scene you tick becomes a button.
-- **Polled.** Alexa does not push changes. The integration asks on a timer, and only about the
-  devices you chose. See [Commands and polling](#commands-and-polling).
+- **Polled.** The integration does not listen for live updates. It asks on a timer, and only about
+  the devices you chose. See [Commands and polling](#commands-and-polling).
 
 Building whole devices from these entities (a fan from a power switch, a speed dropdown and a
 direction dropdown, say) is left to you, or to the companion integration
@@ -253,7 +253,7 @@ Saving reloads this integration, when anything changed, without signing in again
 
 ## Commands and polling
 
-Alexa does not push changes to anyone, so the integration asks.
+The integration does not listen for live updates from Alexa. It asks for the state instead.
 
 - **One question per interval.** Each poll is one query, about the devices you chose and nothing
   else. With no device chosen there is no poll. The interval is 2 minutes by default and 1 minute at

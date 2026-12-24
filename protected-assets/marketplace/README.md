@@ -166,7 +166,8 @@ These are the limits to know before you rely on this integration.
 - It uses Amazon's unofficial Alexa API, the one the Alexa app uses. Amazon can change or block
   it at any time.
 - Everything goes through Amazon's cloud. There is no local control.
-- State is checked on a timer, every 2 minutes unless you change it. Alexa does not push changes.
+- State is checked on a timer, every 2 minutes unless you change it. The integration does not
+  listen for live updates.
 - It shows what Alexa reports, as Alexa reports it. Some devices report `0` for every setting
   while they are off.
 - It makes one entity per feature. There are no `fan`, `climate` or `cover` entities here.

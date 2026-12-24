@@ -110,7 +110,7 @@ class WorksWithAlexaCoordinator(DataUpdateCoordinator[dict[str, Endpoint]]):
             return {}
         event(_LOGGER, "poll.started")
         try:
-            endpoints = await self.session.async_get_endpoints(include)
+            endpoints = await self.session.async_get_endpoints(include, poll=True)
         except AuthError as err:
             auth_event("reauth.required", level=logging.ERROR, entry_id=self.config_entry.entry_id,
                        stage=err.stage, root_token_rejected=err.root_token_rejected, trigger="poll")
