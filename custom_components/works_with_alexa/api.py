@@ -41,6 +41,7 @@ from .protocol import (
 )
 from .queries import (
     ACTIVATE_SCENE_MUTATION,
+    ENDPOINT_TYPES_QUERY,
     ENDPOINTS_QUERY,
     SCENES_QUERY,
     SET_ENDPOINT_FEATURES_MUTATION,
@@ -245,6 +246,18 @@ class AmazonAlexaSession(SessionAuth):
 
         _LOGGER.debug("Fetched %s endpoints", len(endpoints))
         return endpoints
+
+    async def async_get_endpoint_types(self) -> list[Any]:
+        """Every endpoint's features and their type names, for diagnostics."""
+        data = await self._async_graphql(ENDPOINT_TYPES_QUERY, allow_null_fields=True)
+        items = (data.get("endpoints") or {}).get("items")
+        if not isinstance(items, list):
+            raise ApiConnectionError("Alexa returned no endpoint list")
+        return items
+
+    async def async_get_schema_types(self, query: str) -> dict[str, Any]:
+        """Run one ``schema_types_query`` document, for diagnostics."""
+        return await self._async_graphql(query)
 
     async def async_set_feature(
         self,

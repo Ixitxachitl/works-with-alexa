@@ -180,6 +180,15 @@ One account-wide endpoint query plus paginated scene discovery runs per polling
 interval (default 60 seconds, minimum 15 seconds). A successful command, and opening
 the device options, also request an immediate refresh.
 
+## Diagnostics
+
+Settings → Devices & services → Works with Alexa → ⋮ → Download diagnostics lists
+the features and property types Alexa reports for every device on the account, which
+of them become entities, and Alexa's schema for those types. `unread_types` names the
+ones this integration does not read yet. The file holds device categories,
+manufacturers, models and feature labels, but no device names, ids, serial numbers,
+credentials or values.
+
 ## Optional discovery contract
 
 Raw endpoint entities expose a namespaced `wwa_feature` dictionary in their

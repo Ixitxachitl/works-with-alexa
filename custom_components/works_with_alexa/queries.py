@@ -152,6 +152,54 @@ query Endpoints {
 }
 """
 
+# For diagnostics only: the same endpoints, but every type by name and no values.
+# It selects only fields ENDPOINTS_QUERY already proves, so it cannot fail on an
+# unknown one. `id` joins it to the last poll and is not written out.
+ENDPOINT_TYPES_QUERY = """
+query EndpointTypes {
+  endpoints(endpointsQueryParams: {paginationParams: {disablePagination: true}}) {
+    items {
+      __typename
+      id
+      features {
+        __typename
+        name
+        instance
+        operations { name }
+        properties { __typename name }
+        configuration { __typename }
+      }
+    }
+  }
+}
+"""
+
+
+def schema_types_query(names: list[str]) -> str:
+    """Introspect several types at once, aliased ``t0``, ``t1``... in order.
+
+    ``names`` go into the document as they are, so callers pass only GraphQL names.
+    """
+    types = "\n".join(
+        f'  t{index}: __type(name: "{name}") {{ ...Described }}'
+        for index, name in enumerate(names)
+    )
+    return f"""
+query SchemaTypes {{
+{types}
+}}
+fragment Described on __Type {{
+  kind
+  fields(includeDeprecated: true) {{
+    name
+    type {{ kind name ofType {{ kind name ofType {{ kind name ofType {{ kind name }} }} }} }}
+  }}
+  possibleTypes {{ name }}
+  enumValues(includeDeprecated: true) {{ name }}
+}}
+"""
+
+
 # Writes. `instance` is the field all three reference implementations omit, and
 # the reason none of them can drive a fan speed or a cover (ref/06, ref/07).
 # `errors` is a sibling of the responses: HTTP 200 does not mean the command
