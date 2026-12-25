@@ -1,66 +1,66 @@
 {
   "config": {
     "step": {
-      "select_devices": {
-        "title": "Choose devices",
-        "description": "{count} devices on your Amazon account can be added to Home Assistant. You can change this later without signing in again.",
-        "menu_options": {
-          "devices_pick": "Choose devices individually",
-          "devices_all": "Add all devices",
-          "devices_none": "Add none for now"
-        }
-      },
-      "devices_pick": {
-        "title": "Choose devices",
-        "description": "Tick each of the {count} devices you want in Home Assistant: one entity per Alexa feature (switch, select, number, sensor, lock), exactly as Alexa reports it. Nothing is assembled here; build fans and other whole devices from these entities in Kitbash.",
-        "data": {
-          "include_endpoints": "Devices"
-        },
-        "data_description": {
-          "include_endpoints": "One entity per feature, nothing assembled."
-        }
+      "user": {
+        "title": "Control Alexa smart home devices with Home Assistant",
+        "description": "{logo}Works with Alexa{logo_end}\n\n{pair}A fan in the Alexa app beside the separate Home Assistant entities it becomes, row for row{pair_end}\n\n{center}Works with Alexa imports your Alexa smart home devices into Home Assistant as raw entities, ready for your templates. Mix and match however you like.{center_end}"
       },
       "login_direct": {
-        "title": "Sign in directly on Amazon",
-        "description": "Choose your Amazon marketplace. On the next screen, open Amazon in a separate browser tab and sign in there. Enter your password and verification code only on Amazon.",
+        "title": "{title}",
+        "description": "{box}Works with Alexa never stores your Amazon email or password{box_text}It exchanges the one-time sign-in code in the page address for a token from Amazon. It uses that token to stay signed in.{box_end}\n\nTo start, pick your Amazon Alexa server.",
         "data": {
-          "url": "Amazon marketplace",
-          "scan_interval": "Polling interval (seconds)"
+          "url": "Amazon Alexa server"
+        },
+        "data_description": {
+          "url": "{devices}Your Alexa smart home devices{echo}Amazon Echo devices are not supported{table_end}"
         }
       },
       "direct_redirect": {
-        "title": "Complete Amazon sign-in",
-        "description": "1. [Open Amazon sign-in]({login_url}) in a separate browser tab. Keep this form open.\n2. Complete sign-in and any verification Amazon asks for.\n3. Amazon then shows a \"Sorry, we couldn't find that page\" page. That is the correct page: sign-in worked. Copy the full URL from its address bar; it contains `/ap/maplanding`. On a phone, tap the address bar to show the whole URL.\n\n   ![Amazon's \"Sorry, we couldn't find that page\" page, the correct landing page]({landing_image})\n\n4. Paste that URL below and submit promptly.\n\nThe account will be checked before the integration uses these credentials. If verification fails, retry without starting another sign-in. Select Start a new sign-in if Amazon rejects the authorization code. Never share the redirect URL.",
+        "title": "{title}",
+        "description": "1. **[Go to Amazon’s own sign-in page.]({login_url})** Keep Home Assistant open.\n2. After signing in, **expect a “page not found” or a blank page.** That is normal.\n\n   {picture}A page-not-found page: open the address bar, then copy the full address{picture_end}\n\n3. Copy the full address from your browser’s address bar and paste it here.",
         "data": {
-          "redirect_url": "Full Amazon redirect URL",
+          "redirect_url": "Full address from Amazon",
           "restart_login": "Start a new sign-in"
+        },
+        "data_description": {
+          "redirect_url": "Keep this address private. It contains a one-time sign-in code."
         }
       },
-      "scenes_offer": {
-        "title": "Scenes",
-        "description": "Alexa scenes can be added as buttons. This is optional: you can add them later under Scenes in this integration's options.",
+      "devices_and_scenes": {
+        "title": "Step 3 of 3: your devices and scenes",
+        "description": "Pick what comes into Home Assistant. Each device comes in as raw entities.",
         "menu_options": {
-          "scenes": "Add scenes",
+          "devices": "Devices",
+          "scenes": "Scenes",
           "finish": "Finish"
+        },
+        "menu_option_descriptions": {
+          "devices": "{devices}",
+          "scenes": "{scenes}",
+          "finish": "You can change all of this later"
+        }
+      },
+      "devices": {
+        "title": "Choose devices",
+        "data": {
+          "include_endpoints": "Devices"
         }
       },
       "scenes": {
-        "title": "Scenes",
-        "description": "All scenes start unselected. Selected scenes become buttons grouped in one Scenes card. Pressing a button activates that scene.",
+        "title": "Choose scenes",
         "data": {
           "include_scenes": "Scenes"
-        },
-        "data_description": {
-          "include_scenes": "One button per scene. Scene selection is separate from devices."
         }
       }
     },
     "error": {
-      "cannot_connect": "Could not reach Amazon. Check your connection and try again.",
-      "invalid_redirect": "Paste the full HTTPS URL from the final /ap/maplanding page on the marketplace you selected, including its authorization code.",
+      "cannot_connect": "Could not reach Amazon. Check your connection, paste the same address again and submit. Start a new sign-in only if Amazon then rejects it.",
+      "invalid_redirect": "Paste the full HTTPS URL from the final /ap/maplanding page on your Amazon Alexa server, including its authorization code.",
       "direct_login_failed": "Amazon rejected the sign-in or registration. Select Start a new sign-in and complete Amazon sign-in again.",
-      "scenes_unavailable": "Your Alexa scenes could not be listed. Submit finishes setup without them; you can add them later in the options.",
-      "no_scenes": "There are no scenes on this Amazon account. Submit finishes setup without them."
+      "devices_unavailable": "Your devices could not be read from Amazon. Submit goes back; choose Devices to try again.",
+      "no_devices": "No device on this Amazon account can be added. Submit goes back; choose Devices to try again.",
+      "scenes_unavailable": "Your scenes could not be read from Amazon. Submit goes back; choose Scenes to try again.",
+      "no_scenes": "There are no scenes on this Amazon account. Submit goes back; choose Scenes to try again."
     },
     "abort": {
       "already_configured": "This Amazon account is already set up.",
@@ -72,50 +72,78 @@
   "options": {
     "step": {
       "init": {
-        "title": "Works with Alexa options",
-        "description": "Add or remove devices and scenes without signing in again. Saved changes reload this integration.",
+        "title": "Your devices and scenes",
+        "description": "Pick what comes into Home Assistant. Each device comes in as raw entities.",
         "menu_options": {
-          "devices": "Add, edit or remove devices",
-          "scenes": "Add or remove scenes",
+          "devices": "Devices",
+          "scenes": "Scenes",
           "polling": "Polling interval",
           "sign_in": "Amazon sign-in"
+        },
+        "menu_option_descriptions": {
+          "devices": "{devices}",
+          "scenes": "{scenes}",
+          "polling": "Every {seconds} seconds",
+          "sign_in": "Sign in again"
         }
       },
       "devices": {
         "title": "Choose devices",
-        "description": "Choose from {count} devices. Current selections are checked. Unchecking a device removes its Home Assistant entities when you save.",
         "data": {
           "include_endpoints": "Devices"
-        },
-        "data_description": {
-          "include_endpoints": "One entity per feature, nothing assembled."
         }
       },
       "scenes": {
-        "title": "Scenes",
-        "description": "Current selections are checked. Selected scenes appear as buttons under Scenes. Unchecking a scene removes its button when you save. Scenes are only read from Alexa when you open this page.",
+        "title": "Choose scenes",
         "data": {
           "include_scenes": "Scenes"
-        },
-        "data_description": {
-          "include_scenes": "One button per scene. Scene selection is separate from devices."
         }
       },
       "polling": {
         "title": "Polling interval",
-        "description": "Choose how often the state of your devices is read from Alexa: every 120 seconds by default, 60 at least.",
         "data": {
-          "scan_interval": "Polling interval (seconds)"
+          "scan_interval": "Get device states from Alexa every"
+        },
+        "data_description": {
+          "scan_interval": "{default} is the default, {minimum} is the lowest.\n\nWhen you control a device through Works with Alexa, device states also update about {delay} seconds later, and the timer starts over."
+        }
+      },
+      "login_direct": {
+        "title": "Sign in to Amazon",
+        "description": "{box}Works with Alexa never stores your Amazon email or password{box_text}It exchanges the one-time sign-in code in the page address for a token from Amazon. It uses that token to stay signed in.{box_end}\n\nTo start, pick your Amazon Alexa server.",
+        "data": {
+          "url": "Amazon Alexa server"
+        },
+        "data_description": {
+          "url": "{devices}Your Alexa smart home devices{echo}Amazon Echo devices are not supported{table_end}"
+        }
+      },
+      "direct_redirect": {
+        "title": "Sign in to Amazon",
+        "description": "1. **[Go to Amazon’s own sign-in page.]({login_url})** Keep Home Assistant open.\n2. After signing in, **expect a “page not found” or a blank page.** That is normal.\n\n   {picture}A page-not-found page: open the address bar, then copy the full address{picture_end}\n\n3. Copy the full address from your browser’s address bar and paste it here.",
+        "data": {
+          "redirect_url": "Full address from Amazon",
+          "restart_login": "Start a new sign-in"
+        },
+        "data_description": {
+          "redirect_url": "Keep this address private. It contains a one-time sign-in code."
         }
       }
     },
     "error": {
+      "cannot_connect": "Could not reach Amazon. Check your connection, paste the same address again and submit. Start a new sign-in only if Amazon then rejects it.",
+      "invalid_redirect": "Paste the full HTTPS URL from the final /ap/maplanding page on your Amazon Alexa server, including its authorization code.",
+      "direct_login_failed": "Amazon rejected the sign-in or registration. Select Start a new sign-in and complete Amazon sign-in again.",
       "entry_unavailable": "The integration inventory is unavailable. Load or reload the integration, then try again. Your saved selections are kept.",
-      "cannot_connect": "The list could not be read from Amazon. Your saved selections are kept. Try again later.",
+      "devices_unavailable": "Your devices could not be read from Amazon. Your saved selections are kept. Try again later.",
+      "no_devices": "No device on this Amazon account can be added. Your saved selections are kept.",
+      "scenes_unavailable": "Your scenes could not be read from Amazon. Your saved selections are kept. Try again later.",
       "no_scenes": "There are no scenes on this Amazon account."
     },
     "abort": {
-      "reauth_started": "Open the Works with Alexa reauthentication form to sign in on Amazon."
+      "reauth_started": "Open the Works with Alexa reauthentication form to sign in on Amazon.",
+      "sign_in_replaced": "Your Amazon sign-in was replaced. Your devices and scenes are kept.",
+      "wrong_account": "That sign-in was for a different Amazon account. Sign in with the account this entry was set up for."
     }
   }
 }

@@ -134,10 +134,10 @@ Setup is one sign-in on Amazon, then a list of your devices to tick.
 
 1. Open **Settings**, then **Devices & services**. Select **Add integration** and search for
    **Works with Alexa**.
-2. Choose your Amazon marketplace, open the sign-in link in a separate browser tab and sign in on
-   Amazon.
+2. Pick your Amazon Alexa server, open Amazon's own sign-in page and sign in there.
 3. Copy the address of the page Amazon lands on, and paste it into Home Assistant.
-4. Tick the devices you want. Then add scenes as well, or finish without them.
+4. Open **Devices** and tick the ones you want. Open **Scenes** if you want any. Then select
+   **Finish**.
 
 <details><summary><ins>Details</ins></summary>
 

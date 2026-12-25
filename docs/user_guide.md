@@ -122,10 +122,11 @@ You sign in on Amazon, in your own browser. Passwords and verification codes sta
 
 1. Open **Settings**, then **Devices & services**. Select **Add integration** and search for
    **Works with Alexa**.
-2. Choose your Amazon marketplace.
-3. Open the Amazon sign-in link in a separate browser tab. Keep the Home Assistant form open.
-   Complete sign-in and any verification on Amazon.
-4. Amazon then shows a page that says **"SORRY, we couldn't find that page"**, with a dog.
+2. On Home Assistant 2026.11 or newer, a first page shows what the integration does. Submit it.
+3. **Step 1 of 3:** pick your Amazon Alexa server, the Amazon site your account is on.
+4. **Step 2 of 3:** open **Go to Amazon's own sign-in page** and keep Home Assistant open. Complete
+   sign-in and any verification on Amazon.
+5. Amazon then shows a page that says **"SORRY, we couldn't find that page"**, with a dog.
    **That is correct, not an error: sign-in worked.** The page's address carries the code Home
    Assistant needs. Tap or click the address bar to show the full address (it starts with
    `https://www.amazon.<domain>/ap/maplanding`), copy all of it, paste it into Home Assistant and
@@ -133,15 +134,19 @@ You sign in on Amazon, in your own browser. Passwords and verification codes sta
 
    <img src="../protected-assets/screenshots/signin_landing_page_copy_address.jpg" alt="Amazon's SORRY page with a dog after sign-in, with the address bar outlined in red: copy this address" width="250">
 
-5. Choose devices: individually, all of them, or none for now.
-6. Select **Add scenes** to choose from the account's scenes, or **Finish** to do without. You can
-   add scenes later in [Options](#options).
+6. **Step 3 of 3:** open **Devices** and tick the ones you want. Open **Scenes** if you want any as
+   buttons. Each list returns to this page, which shows how many you chose, and you can open
+   either one again. Nothing is ticked at first.
+7. Select **Finish**. You can change all of it later in [Options](#options).
 
 Good to know:
 
 - **If Amazon rejects the pasted address**, tick **Start a new sign-in** to get a fresh link.
-- **If the device list cannot be fetched** at the end of setup, setup finishes with every supported
-  device included. Narrow it down later in [Options](#options).
+- **If Amazon cannot be reached** after you paste the address, paste the same address again and
+  submit. Start a new sign-in only if Amazon then rejects it.
+- **If a list cannot be read**, its page says so. Submit goes back to Step 3, and opening the list
+  there tries again. You can also finish without it: only what you ticked is added.
+- **The polling interval starts at 2 minutes.** Change it in [Options](#options).
 - **One entry per Amazon account.** A second setup of the same account is refused.
 - **Setup sends no commands.** Setting up the integration or ticking a device never controls
   anything.
@@ -223,12 +228,12 @@ Device entities also carry these attributes, each left out when Alexa sends noth
 
 ## Scenes
 
-Scenes have their own list: behind **Add scenes** at the end of setup, and in Options.
+Scenes have their own list: under **Scenes** in the last step of setup, and in Options.
 
 - The list is read from Alexa only when you open it, never on a timer. The buttons work without it.
 - A scene you rename in Alexa keeps its old name here until you open the list in Options and submit.
 - They start entirely unticked, including on installations that existed before scenes were added.
-  Adding all devices does not tick any scene.
+  Ticking devices does not tick any scene.
 - Each ticked scene becomes a `button` entity. All of them sit under one device card named
   **Scenes**.
 - Pressing a button asks Alexa to run that scene. A button has no on/off state.
@@ -236,18 +241,20 @@ Scenes have their own list: behind **Add scenes** at the end of setup, and in Op
 
 ## Options
 
-Open **Settings**, then **Devices & services**, then **Works with Alexa**, and select the gear.
+Open **Settings**, then **Devices & services**, then **Works with Alexa**, and select the gear. It
+opens the same page as the last step of setup, with what is stored now under each row. Each page
+saves and closes when you submit it.
 
-- **Add, edit or remove devices** reads the account's devices and shows them with your current
-  choices ticked.
-- **Add or remove scenes** does the same for scenes. A scene that no longer exists in Alexa is not
+- **Devices** reads the account's devices and shows them with your current choices ticked. The row
+  says **All** for an older installation that never stored a choice: it uses every device.
+- **Scenes** does the same for scenes. A scene that no longer exists in Alexa is not
   shown, and its button goes when you submit.
 - If a list cannot be read, the page says so and your saved choices are kept.
 - Unticking a device or a scene removes its entities from Home Assistant.
 - **Polling interval** changes only how often Alexa is asked. See
   [Commands and polling](#commands-and-polling).
-- **Amazon sign-in** replaces the sign-in. See
-  [Sign-in and what is stored](#sign-in-and-what-is-stored).
+- **Amazon sign-in** opens the sign-in page and replaces the sign-in. See
+  [Replacing a sign-in](#replacing-a-sign-in).
 
 Saving reloads this integration, when anything changed, without signing in again.
 
@@ -298,12 +305,12 @@ That is the right page. Copy its full address and paste it into Home Assistant. 
 [Setup](#setup).
 
 **Home Assistant does not accept the address I pasted.**
-Paste the full `https://` address of the final `/ap/maplanding` page, on the marketplace you
-chose, including its code. If Amazon rejected the sign-in itself, tick **Start a new
+Paste the full `https://` address of the final `/ap/maplanding` page, on your Amazon Alexa
+server, including its code. If Amazon rejected the sign-in itself, tick **Start a new
 sign-in** and sign in again.
 
 **"This Amazon account is already set up."**
-Each account has one entry. To sign in again, use **Options**, then **Amazon sign-in**.
+Each account has one entry. To sign in again, select the gear, then **Amazon sign-in**.
 
 **"That sign-in was for a different Amazon account."**
 Replacing a sign-in has to use the account the entry was set up with.
@@ -329,8 +336,8 @@ Check that the scene runs when you ask Alexa, for example "Alexa, turn on Open V
 asks Alexa to run the same scene, and Amazon's reply does not say whether the device acted.
 
 **Home Assistant asks me to sign in again.**
-Amazon rejected the stored sign-in. Finish the reauthentication from the integration in
-**Settings**, then **Devices & services**. Your device and scene choices are kept.
+Amazon rejected the stored sign-in. Open the prompt from the integration in **Settings**, then
+**Devices & services**: it opens on the sign-in page. Your device and scene choices are kept.
 
 ## Known limitations
 
@@ -379,15 +386,16 @@ and how you signed in.
 
 ### Replacing a sign-in
 
-Use **Options**, then **Amazon sign-in**. That starts Home Assistant's reauthentication; finish it
-from the integration in **Settings**, then **Devices & services**.
+Select the gear, then **Amazon sign-in**. The sign-in page opens there, for the Amazon server you
+already use. Home Assistant's own prompt to sign in again opens the same page, and goes away when
+you replace the sign-in from the gear.
 
-- The marketplace can be changed there. The polling interval stays in Options.
-- Reauthentication checks that you signed in to the same account. A sign-in to a different account
+- To change the server, tick **Start a new sign-in**. The polling interval stays as it is.
+- The integration checks that you signed in to the same account. A sign-in to a different account
   is refused.
-- It keeps your device and scene choices, and reuses the entry's device serial.
-- If verification fails temporarily after Amazon accepted the sign-in, retry the form without
-  starting another sign-in.
+- A new sign-in keeps your device and scene choices, and reuses the entry's device serial.
+- If verification fails temporarily after Amazon accepted the sign-in, submit the form again
+  without starting another sign-in.
 
 ### Renewal
 
