@@ -18,7 +18,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import WorksWithAlexaConfigEntry
@@ -48,9 +48,30 @@ async def async_setup_entry(
         WorksWithAlexaSensor(coordinator, endpoint, feature)
         for endpoint, feature, _ in selected_entities(coordinator, "sensor")
     ]
+    batteries = {
+        endpoint.endpoint_id
+        for endpoint, feature, _ in selected_entities(coordinator, "sensor")
+        if feature.name == FEATURE_ENDPOINT_HEALTH
+    }
 
     _LOGGER.debug("Adding %d sensors", len(entities))
     async_add_entities(entities)
+
+    @callback
+    def _add_new_batteries() -> None:
+        """Batteries are read apart from the poll, so one may first appear later."""
+        new = [
+            (endpoint, feature)
+            for endpoint, feature, _ in selected_entities(coordinator, "sensor")
+            if feature.name == FEATURE_ENDPOINT_HEALTH and endpoint.endpoint_id not in batteries
+        ]
+        if new:
+            batteries.update(endpoint.endpoint_id for endpoint, _ in new)
+            async_add_entities(
+                WorksWithAlexaSensor(coordinator, endpoint, feature) for endpoint, feature in new
+            )
+
+    entry.async_on_unload(coordinator.async_add_listener(_add_new_batteries))
 
 
 class WorksWithAlexaSensor(WorksWithAlexaEntity, SensorEntity):

@@ -15,7 +15,7 @@ drive the whole module:
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 # Feature names we know how to interpret.
@@ -58,7 +58,7 @@ _PRIMARY_PROPERTIES = {
     FEATURE_THERMOSTAT: ("targetSetpoint", "value", "thermostatModeValue"),
     FEATURE_TEMPERATURE_SENSOR: ("temperature", "value"),
     FEATURE_CONNECTIVITY: ("reachabilityStatusValue",),
-    # The battery level is the one endpointHealth property read.
+    # Filed by `Endpoint.set_battery`: the bulk poll leaves the battery out.
     FEATURE_ENDPOINT_HEALTH: ("batteryValue",),
     # Names below come from a schema introspection (2026-09-13), not a capture
     # write-up: `Lock.lockState`, `InventoryLevel.inventoryLevelValue`,
@@ -313,6 +313,15 @@ class Endpoint:
         """Look a feature up by name and instance."""
         return self.features.get(f"{name}/{instance}" if instance else name)
 
+    def set_battery(self, battery: dict[str, Any]) -> None:
+        """File a battery value, read separately, under ``endpointHealth``."""
+        health = self.features.get(FEATURE_ENDPOINT_HEALTH) or Feature(
+            FEATURE_ENDPOINT_HEALTH, None, frozenset()
+        )
+        self.features[health.key] = replace(
+            health, properties={**health.properties, "batteryValue": battery}
+        )
+
     def features_named(self, name: str) -> list[Feature]:
         """Every instance of a given feature type, e.g. all ``mode`` features."""
         return [f for f in self.features.values() if f.name == name]
@@ -390,6 +399,21 @@ def parse_endpoint(raw: dict[str, Any]) -> Endpoint | None:
         features=features,
         reporters=_reporters(raw.get("endpointReports")),
     )
+
+
+def parse_batteries(items: list[Any]) -> dict[str, dict[str, Any]]:
+    """Endpoint id -> ``batteryValue`` from the battery query, where a level is given."""
+    batteries: dict[str, dict[str, Any]] = {}
+    for item in items:
+        if not isinstance(item, dict) or not item.get("id"):
+            continue
+        for raw in item.get("features") or []:
+            if not isinstance(raw, dict) or raw.get("name") != FEATURE_ENDPOINT_HEALTH:
+                continue
+            battery = _flatten_properties(raw.get("properties")).get("batteryValue")
+            if _get(battery, "levelPercentage") is not None:
+                batteries[item["id"]] = battery
+    return batteries
 
 
 def _reporters(raw: Any) -> tuple[str, ...]:

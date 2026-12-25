@@ -82,6 +82,8 @@ CONF_INCLUDE_SCENES: Final = "include_scenes"
 
 DEFAULT_SCAN_INTERVAL: Final = 60
 MIN_SCAN_INTERVAL: Final = 15
+# Battery levels move slowly and take a request of their own.
+BATTERY_INTERVAL: Final = 900
 
 # Refresh 30 seconds before Amazon's reported access-token expiry.
 TOKEN_EXPIRY_MARGIN: Final = 30

@@ -7,8 +7,7 @@ types Alexa defines that the poll does not name (``unread_types``), and Alexa's
 schema for the reported ones and for batteries, which is what adding one to
 ``queries.py`` needs: a guessed fragment fails the whole document.
 
-Values are never written, only whether one arrived; ``battery_probe`` alone
-writes the battery and health values it finds. Names of devices, their
+Values are never written, only whether one arrived. Names of devices, their
 ids and serial numbers, and everything in the config entry are left out.
 """
 
@@ -22,14 +21,13 @@ from homeassistant.core import HomeAssistant
 
 from . import WorksWithAlexaConfigEntry
 from .api import AmazonAlexaSession
-from .battery_probe import async_probe_battery
 from .features import raw_entities
 from .models import Endpoint
 from .protocol import WorksWithAlexaError
-from .queries import ENDPOINTS_QUERY, schema_types_query
+from .queries import BATTERIES_QUERY, ENDPOINTS_QUERY, schema_types_query
 
 # The types the poll already reads.
-_KNOWN_TYPES = frozenset(re.findall(r"\.\.\. on (\w+)", ENDPOINTS_QUERY))
+_KNOWN_TYPES = frozenset(re.findall(r"\.\.\. on (\w+)", ENDPOINTS_QUERY + BATTERIES_QUERY))
 # What every feature property implements; its possible types are all there are.
 _PROPERTY_INTERFACE = "FeatureProperty"
 _BATTERY = re.compile("battery", re.IGNORECASE)
@@ -72,7 +70,6 @@ async def async_get_config_entry_diagnostics(
     return {
         "unread_types": sorted(set(defined) - _KNOWN_TYPES),
         "devices": sorted(devices, key=lambda device: str(device["category"])),
-        "battery_probe": await async_probe_battery(session, coordinator.selected.values()),
         "schema": schema,
     }
 

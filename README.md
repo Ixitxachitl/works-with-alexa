@@ -39,7 +39,7 @@ One entity per Alexa feature, for the devices you pick on the integration's opti
 | `thermostat` | one `number` per setpoint + a "Thermostat Mode" `select` | Target, lower and upper setpoints as the device reports them; modes as Alexa lists them. Bounds are Alexa's allowed range when the device sends one, otherwise 40–120 °F step 1, 5–50 °C step 0.1, 278–323 K step 0.1 |
 | `lock` | `lock` | Locked / unlocked / jammed |
 | `motionSensor` | `binary_sensor` | Motion: on when Alexa reports DETECTED, read at each poll |
-| anything else read-only with a value | `sensor` | Temperatures carry °F, °C or K as Alexa reports; a vacuum's action status reads IDLE / RUNNING; a speaker's volume, a light sensor's reading (no unit, since Alexa gives none), a security panel's arm state and its siren state; a battery level in % (from `endpointHealth`) |
+| anything else read-only with a value | `sensor` | Temperatures carry °F, °C or K as Alexa reports; a vacuum's action status reads IDLE / RUNNING; a speaker's volume, a light sensor's reading (no unit, since Alexa gives none), a security panel's arm state and its siren state; a battery level in % |
 
 Nothing is assembled here: whole devices (a fan from a power switch, a speed select and a
 direction select, say) are built from these entities by the companion Kitbash integration.
@@ -178,7 +178,8 @@ development logs.
 
 One account-wide endpoint query plus paginated scene discovery runs per polling
 interval (default 60 seconds, minimum 15 seconds). A successful command, and opening
-the device options, also request an immediate refresh.
+the device options, also request an immediate refresh. Battery levels take a query of
+their own, sent for the selected devices every 15 minutes.
 
 ## Diagnostics
 
@@ -186,10 +187,9 @@ Settings → Devices & services → Works with Alexa → ⋮ → Download diagno
 the features and property types Alexa reports for every device on the account, which
 of them become entities, and Alexa's schema for those types. `unread_types` names the
 property types Alexa defines that this integration does not ask for; Amazon leaves
-those out of its replies, so a feature using one looks empty. The file holds device categories,
-manufacturers, models and feature labels, but no device names, ids, serial numbers,
-credentials or
-values, except the battery and connection health of the selected cameras.
+those out of its replies, so a feature using one looks empty. The file holds device
+categories, manufacturers, models and feature labels, but no device names, ids,
+serial numbers, credentials or values.
 
 ## Optional discovery contract
 

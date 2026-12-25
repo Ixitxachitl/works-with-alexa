@@ -27,7 +27,7 @@ from .const import (
     APP_VERSION,
     GRAPHQL_PATH,
 )
-from .models import Endpoint, parse_endpoint
+from .models import Endpoint, parse_batteries, parse_endpoint
 from .dev_logging import event, operation as logged_operation
 from .scenes import AlexaScene
 from .protocol import (
@@ -41,6 +41,7 @@ from .protocol import (
 )
 from .queries import (
     ACTIVATE_SCENE_MUTATION,
+    BATTERIES_QUERY,
     ENDPOINTS_QUERY,
     SCENES_QUERY,
     SET_ENDPOINT_FEATURES_MUTATION,
@@ -50,6 +51,9 @@ from . import session_auth
 from .session_auth import SessionAuth
 
 _LOGGER = logging.getLogger(__name__)
+
+# How many endpoints one battery read names: the batch alexapy sends of this query.
+_BATTERY_BATCH = 20
 
 
 class AmazonAlexaSession(SessionAuth):
@@ -249,25 +253,24 @@ class AmazonAlexaSession(SessionAuth):
             raise ApiConnectionError("Alexa returned no endpoint list")
         return items
 
-    async def async_read(
-        self, query: str, variables: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
+    async def async_get_batteries(self, endpoint_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Battery values by endpoint id, for those of the given endpoints that have one."""
+        batteries: dict[str, dict[str, Any]] = {}
+        for start in range(0, len(endpoint_ids), _BATTERY_BATCH):
+            data = await self._async_graphql(
+                BATTERIES_QUERY,
+                {"endpointIds": endpoint_ids[start : start + _BATTERY_BATCH]},
+                allow_null_fields=True,
+            )
+            items = (data.get("listEndpoints") or {}).get("endpoints")
+            if not isinstance(items, list):
+                raise ApiConnectionError("Alexa returned no battery list")
+            batteries.update(parse_batteries(items))
+        return batteries
+
+    async def async_read(self, query: str) -> dict[str, Any]:
         """Run one read-only GraphQL document, for diagnostics."""
-        return await self._async_graphql(query, variables, allow_null_fields=True)
-
-    async def async_get_phoenix_state(self, ids: list[str], kind: str) -> dict[str, Any]:
-        """Read device states from the Alexa web app's older API, for diagnostics.
-
-        ``kind`` is ``ENTITY`` or ``APPLIANCE``, whichever the ids are.
-        """
-        data = await self._async_request(
-            "POST",
-            f"https://alexa.{self.domain}/api/phoenix/state",
-            json_body={"stateRequests": [{"entityId": i, "entityType": kind} for i in ids]},
-        )
-        if not isinstance(data, dict):
-            raise ApiConnectionError("Alexa returned no device states")
-        return data
+        return await self._async_graphql(query)
 
     async def async_set_feature(
         self,

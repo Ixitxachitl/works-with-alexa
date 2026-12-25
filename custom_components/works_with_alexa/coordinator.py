@@ -8,12 +8,17 @@ body (ref/00 §6).
 
 Third-party scene discovery is a separate paginated query on each poll. Its
 transient failures make scene buttons unavailable without stopping device polls.
+
+Battery levels are missing from the bulk query, so the selected endpoints' are read
+on their own every ``BATTERY_INTERVAL`` and added to each poll in between.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -23,6 +28,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import AmazonAlexaSession
 from .auth_watch import auth_event
 from .const import (
+    BATTERY_INTERVAL,
     CONF_INCLUDE_ENDPOINTS,
     CONF_INCLUDE_SCENES,
     CONF_SCAN_INTERVAL,
@@ -59,6 +65,10 @@ class WorksWithAlexaCoordinator(DataUpdateCoordinator[dict[str, Endpoint]]):
         self.scenes: dict[str, AlexaScene] = {}
         # None until the first scene discovery, so its first failure is logged.
         self.scenes_available: bool | None = None
+        # The last battery values read, by endpoint id, and when to read them again.
+        self._batteries: dict[str, dict[str, Any]] = {}
+        self._batteries_due = 0.0
+        self._batteries_failing = False
 
     @property
     def selected_scenes(self) -> dict[str, AlexaScene]:
@@ -75,21 +85,47 @@ class WorksWithAlexaCoordinator(DataUpdateCoordinator[dict[str, Endpoint]]):
         missing option means the selection was never made and everything is
         included; an empty list means the user chose nothing.
         """
+        return self._select(self.data)
+
+    def _select(self, endpoints: dict[str, Endpoint]) -> dict[str, Endpoint]:
         include = self.config_entry.options.get(CONF_INCLUDE_ENDPOINTS)
         if include is None:
-            return self.data
+            return endpoints
         allowed = set(include)
         return {
             endpoint_id: endpoint
-            for endpoint_id, endpoint in self.data.items()
+            for endpoint_id, endpoint in endpoints.items()
             if endpoint_id in allowed
         }
+
+    async def _async_add_batteries(self, endpoints: dict[str, Endpoint]) -> None:
+        """Add battery levels to a poll, reading them again when they are due.
+
+        A failed read keeps the last levels and is tried again on the next poll.
+        """
+        selected = list(self._select(endpoints))
+        if selected and time.monotonic() >= self._batteries_due:
+            try:
+                self._batteries.update(await self.session.async_get_batteries(selected))
+                self._batteries_due = time.monotonic() + BATTERY_INTERVAL
+                self._batteries_failing = False
+            except AuthError:
+                raise
+            except WorksWithAlexaError as err:
+                # Log the outage once, not on every poll while it lasts.
+                if not self._batteries_failing:
+                    _LOGGER.warning("Could not refresh battery levels: %s", err)
+                self._batteries_failing = True
+        for endpoint_id, battery in self._batteries.items():
+            if (endpoint := endpoints.get(endpoint_id)) is not None:
+                endpoint.set_battery(battery)
 
     async def _async_update_data(self) -> dict[str, Endpoint]:
         """Fetch every endpoint, keyed by endpoint id."""
         event(_LOGGER, "poll.started")
         try:
             endpoints = await self.session.async_get_endpoints()
+            await self._async_add_batteries(endpoints)
             try:
                 self.scenes = await self.session.async_get_scenes()
                 if self.scenes_available is False:

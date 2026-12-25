@@ -76,9 +76,9 @@ mutation ActivateScene($input: ActivateAutomationInput!) {
 # the same day, in a separate read. This document, with `friendlyNameObject` and
 # `endpointReports` together, was proven live on 2026-11-10.
 #
-# The Battery fragment is spelled from the 2026-12-25 schema introspection. Amazon
-# leaves a property out of the reply unless its type is named here: without the
-# toggle, motion and thermostat fragments those features arrive with no properties.
+# Amazon leaves a property out of the reply unless its type is named here: without
+# the toggle, motion and thermostat fragments those features arrive with no
+# properties. A battery is left out even when named (2026-12-25): see BATTERIES_QUERY.
 ENDPOINTS_QUERY = """
 query Endpoints {
   endpoints(endpointsQueryParams: {paginationParams: {disablePagination: true}}) {
@@ -119,7 +119,6 @@ query Endpoints {
           ... on Illuminance { illuminanceValue { value } }
           ... on ArmState { armStateValue }
           ... on SirenState { sirenStateValue { state } }
-          ... on Battery { batteryValue { levelPercentage } }
           ... on ThermostatConfigurationAllowedTemperatureRange {
             thermostatAllowedTemperatureRangeValue {
               heating { minimum { value scale } maximum { value scale } }
@@ -156,6 +155,34 @@ query Endpoints {
   }
 }
 """
+
+# Battery levels. `endpoints` returns `endpointHealth` without its battery, while
+# `listEndpoints` with the endpoints named returns it: live on 2026-12-25, three Tapo
+# cameras gave the levels the Alexa app showed, two of them unreachable at the time.
+# LOW latency tolerance asks for the answer soonest; HIGH and none gave the same
+# samples. alexapy and aioamazondevices send this same query for other properties.
+BATTERIES_QUERY = """
+query Batteries($endpointIds: [String]!) {
+  listEndpoints(
+    listEndpointsInput: {
+      latencyTolerance: LOW, endpointIds: $endpointIds, includeHouseholdDevices: true
+    }
+  ) {
+    endpoints {
+      id
+      features {
+        name
+        properties {
+          __typename
+          name
+          ... on Battery { batteryValue { levelPercentage } }
+        }
+      }
+    }
+  }
+}
+"""
+
 
 def schema_types_query(names: list[str]) -> str:
     """Introspect several types at once, aliased ``t0``, ``t1``... in order.
