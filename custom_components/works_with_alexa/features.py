@@ -143,8 +143,8 @@ FIXED_RANGES = {
 
 # The operations a feature must offer to become a writable entity of each kind.
 # One table for both questions: ``raw_entities`` builds the entity only when the
-# feature offers them, and the entity reports itself writable only while it
-# still does. A fixed range's operation depends on its feature (``FIXED_RANGES``).
+# feature offers them, and the entity reports itself writable by the same rule.
+# A fixed range's operation depends on its feature (``FIXED_RANGES``).
 # The readings need none; an unknown kind is an error, never "needs none".
 _OPERATIONS = {
     "lock": frozenset({"lock", "unlock"}),

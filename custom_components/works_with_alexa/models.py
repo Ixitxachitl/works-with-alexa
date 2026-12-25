@@ -15,7 +15,7 @@ drive the whole module:
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 # Feature names we know how to interpret.
@@ -391,6 +391,19 @@ def parse_endpoint(raw: dict[str, Any]) -> Endpoint | None:
         features=features,
         reporters=_reporters(raw.get("endpointReports")),
     )
+
+
+def with_details(values: Endpoint, known: Endpoint) -> Endpoint:
+    """An endpoint read with its values alone, completed from an earlier full read.
+
+    It has exactly the features of ``values``: one that Amazon left out is
+    missing, as in a full read.
+    """
+    return replace(known, features={
+        key: replace(feature, operations=detail.operations, configuration=detail.configuration)
+        if (detail := known.features.get(key)) is not None else feature
+        for key, feature in values.features.items()
+    })
 
 
 def _reporters(raw: Any) -> tuple[str, ...]:

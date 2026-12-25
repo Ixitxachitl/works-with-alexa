@@ -4,7 +4,8 @@ One query per interval returns every chosen endpoint with its state, so a single
 coordinator backs every entity rather than each entity polling for itself.
 Amazon's traffic is kept low on purpose: only the chosen endpoints are asked
 for, nothing is asked for when none is chosen, and a refusal makes the next
-reads wait longer. Scenes are never polled; the config and options flows list
+reads wait longer. The first read brings everything about them, every later one
+their values alone. Scenes are never polled; the config and options flows list
 them when the user opens the scene page.
 """
 
@@ -33,7 +34,7 @@ from .const import (
     RETRY_INTERVAL,
     THROTTLED_INTERVAL,
 )
-from .models import Endpoint
+from .models import Endpoint, with_details
 from .dev_logging import event
 from .scenes import AlexaScene
 from .protocol import AuthError, ThrottledError, WorksWithAlexaError
@@ -72,6 +73,11 @@ class WorksWithAlexaCoordinator(DataUpdateCoordinator[dict[str, Endpoint]]):
             ),
         )
         self.session = session
+        # The first good read, whole: the names, operations and configurations
+        # that later ones do not ask for. Only a reload reads them again, as it
+        # does for the entities made from them. Not ``data``, which loses an
+        # endpoint while it is missing from a read.
+        self._known: dict[str, Endpoint] = {}
 
     @property
     def selected_scenes(self) -> dict[str, AlexaScene]:
@@ -108,9 +114,11 @@ class WorksWithAlexaCoordinator(DataUpdateCoordinator[dict[str, Endpoint]]):
         include = self.config_entry.options.get(CONF_INCLUDE_ENDPOINTS)
         if include == []:
             return {}
+        known = self._known
+        ids = list(known) if known else include
         event(_LOGGER, "poll.started")
         try:
-            endpoints = await self.session.async_get_endpoints(include, poll=True)
+            endpoints = await self.session.async_get_endpoints(ids, poll=True, values_only=bool(known))
         except AuthError as err:
             auth_event("reauth.required", level=logging.ERROR, entry_id=self.config_entry.entry_id,
                        stage=err.stage, root_token_rejected=err.root_token_rejected, trigger="poll")
@@ -123,8 +131,16 @@ class WorksWithAlexaCoordinator(DataUpdateCoordinator[dict[str, Endpoint]]):
             event(_LOGGER, "poll.failed", level=logging.ERROR, error_type=type(err).__name__,
                   retry_after=wait)
             raise UpdateFailed(str(err), retry_after=wait) from err
+        if known:
+            endpoints = {
+                endpoint_id: with_details(endpoint, known[endpoint_id])
+                for endpoint_id, endpoint in endpoints.items()
+                if endpoint_id in known
+            }
+        else:
+            self._known = endpoints
         event(_LOGGER, "poll.completed", endpoints=len(endpoints),
-              asked=None if include is None else len(include))
+              asked=None if ids is None else len(ids), values_only=bool(known))
         return endpoints
 
     @callback

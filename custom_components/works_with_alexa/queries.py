@@ -35,7 +35,7 @@ mutation ActivateScene($input: ActivateAutomationInput!) {
 }
 """
 
-# One bulk query returns discovery *and* live state for every endpoint: ~550 ms
+# One full query returns discovery *and* live state for every endpoint: ~550 ms
 # for 73 endpoints, against ~22 s to poll them individually (ref/09). Asking for
 # `configuration` alongside `properties` means capability and state arrive
 # together, with no second round trip for bounds.
@@ -75,19 +75,10 @@ mutation ActivateScene($input: ActivateAutomationInput!) {
 # deprecated fields, 2026-11-10); both gave the same name on every endpoint, live,
 # the same day, in a separate read. This document, with `friendlyNameObject` and
 # `endpointReports` together, was proven live on 2026-11-10.
-_ENDPOINT_SELECTION = """
-      id
-      friendlyNameObject { value { text } }
-      displayCategories { primary { value } }
-      enablement
-      endpointReports { reporter { namespace } }
-      model { value { text } }
-      manufacturer { value { text } }
-      serialNumber { value { text } }
-      features {
-        name
-        instance
-        operations { name }
+
+# A feature's values, one text for every read, so that a poll cannot ask for other
+# values than the read its entities were made from.
+_PROPERTIES = """\
         properties {
           __typename
           name
@@ -119,7 +110,23 @@ _ENDPOINT_SELECTION = """
             }
           }
         }
-        configuration {
+"""
+
+# An endpoint with everything the entities are made from.
+_ENDPOINT_SELECTION = """
+      id
+      friendlyNameObject { value { text } }
+      displayCategories { primary { value } }
+      enablement
+      endpointReports { reporter { namespace } }
+      model { value { text } }
+      manufacturer { value { text } }
+      serialNumber { value { text } }
+      features {
+        name
+        instance
+        operations { name }
+""" + _PROPERTIES + """        configuration {
           __typename
           ... on ModeConfiguration {
             order
@@ -146,7 +153,8 @@ _ENDPOINT_SELECTION = """
       }
 """
 
-# The whole account: setup, the device picker, and an entry with no stored choice.
+# The whole account: setup, the device picker, and the first read of an entry with
+# no stored choice.
 ENDPOINTS_QUERY = f"""
 query Endpoints {{
   endpoints(endpointsQueryParams: {{paginationParams: {{disablePagination: true}}}}) {{
@@ -155,7 +163,8 @@ query Endpoints {{
 }}
 """
 
-# Only the endpoints asked for, with the same selection: every regular poll.
+# Only the endpoints asked for, with the same selection: the first read after a
+# start or reload.
 # Proven live on 2026-12-23 with 85 ids in one read, endpoints of every reporter
 # included. An id Amazon does not know is simply missing from the answer, and
 # the order is not that of the whole-account document.
@@ -164,6 +173,24 @@ query SelectedEndpoints($ids: [String]) {{
   listEndpoints(listEndpointsInput: {{endpointIds: $ids, paginationParams: {{disablePagination: true}}}}) {{
     completeResult
     endpoints {{{_ENDPOINT_SELECTION}    }}
+  }}
+}}
+"""
+
+# The same endpoints with their current values and nothing else: every later poll.
+# Less than half the answer (2026-12-25 UTC, 16 devices: 11 KB for 26 KB), with
+# the same values. ``models.with_details`` adds what the first read said of them.
+SELECTED_VALUES_QUERY = f"""
+query SelectedValues($ids: [String]) {{
+  listEndpoints(listEndpointsInput: {{endpointIds: $ids, paginationParams: {{disablePagination: true}}}}) {{
+    completeResult
+    endpoints {{
+      id
+      features {{
+        name
+        instance
+{_PROPERTIES}      }}
+    }}
   }}
 }}
 """

@@ -258,6 +258,10 @@ The integration does not listen for live updates from Alexa. It asks for the sta
 - **One question per interval.** Each poll is one query, about the devices you chose and nothing
   else. With no device chosen there is no poll. The interval is 2 minutes by default and 1 minute at
   least.
+- **Only values are polled.** Names, models, options, ranges, supported operations and who reports a
+  device are read once, when Home Assistant starts or the integration reloads. After a change to one
+  of these in Alexa, reload the integration. Do the same if a device you chose was missing from that
+  first read: it is not asked for again until then.
 - **A read after a command.** Alexa is asked again about 5 seconds after a command. Commands sent
   close together share that read. A value still not confirmed after 15 seconds gets one more.
 - **Longer waits while Amazon refuses.** After a failed read the next one follows a minute later. If

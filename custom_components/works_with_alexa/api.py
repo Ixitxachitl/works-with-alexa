@@ -46,6 +46,7 @@ from .queries import (
     ENDPOINTS_QUERY,
     SCENES_QUERY,
     SELECTED_ENDPOINTS_QUERY,
+    SELECTED_VALUES_QUERY,
     SET_ENDPOINT_FEATURES_MUTATION,
     feature_control_request,
 )
@@ -239,14 +240,21 @@ class AmazonAlexaSession(SessionAuth):
                   last_activated_at=automation.get("lastActivatedAt"), physical_execution_verified=False)
 
     async def async_get_endpoints(
-        self, endpoint_ids: list[str] | None = None, *, poll: bool = False
+        self,
+        endpoint_ids: list[str] | None = None,
+        *,
+        poll: bool = False,
+        values_only: bool = False,
     ) -> dict[str, Endpoint]:
         """Fetch endpoints with their live state, in one request.
 
         ``None`` asks for the whole account, a list for exactly those endpoints.
         One Amazon no longer knows is missing from the result; the others are
         not affected. ``poll`` marks a state poll, which identifies this client to
-        Amazon; the lists that setup and options show do not.
+        Amazon; the lists that setup and options show do not. ``values_only`` counts
+        only with a list of endpoints and leaves out all but their features' values:
+        the result then has no operations, configurations or reporters, and each
+        endpoint goes by its id instead of its name.
         """
         if endpoint_ids is None:
             data = await self._async_graphql(
@@ -255,7 +263,8 @@ class AmazonAlexaSession(SessionAuth):
             items = (data.get("endpoints") or {}).get("items")
         else:
             data = await self._async_graphql(
-                SELECTED_ENDPOINTS_QUERY, {"ids": endpoint_ids}, allow_null_fields=True, identify=poll
+                SELECTED_VALUES_QUERY if values_only else SELECTED_ENDPOINTS_QUERY,
+                {"ids": endpoint_ids}, allow_null_fields=True, identify=poll,
             )
             answer = data.get("listEndpoints") or {}
             items = answer.get("endpoints")
