@@ -188,7 +188,8 @@ of them become entities, and Alexa's schema for those types. `unread_types` name
 property types Alexa defines that this integration does not ask for; Amazon leaves
 those out of its replies, so a feature using one looks empty. The file holds device categories,
 manufacturers, models and feature labels, but no device names, ids, serial numbers,
-credentials or values.
+credentials or
+values, except the battery and connection health of the selected cameras.
 
 ## Optional discovery contract
 

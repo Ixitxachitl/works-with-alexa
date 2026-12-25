@@ -7,7 +7,8 @@ types Alexa defines that the poll does not name (``unread_types``), and Alexa's
 schema for the reported ones and for batteries, which is what adding one to
 ``queries.py`` needs: a guessed fragment fails the whole document.
 
-Values are never written, only whether one arrived. Names of devices, their
+Values are never written, only whether one arrived; ``battery_probe`` alone
+writes the battery and health values it finds. Names of devices, their
 ids and serial numbers, and everything in the config entry are left out.
 """
 
@@ -21,6 +22,7 @@ from homeassistant.core import HomeAssistant
 
 from . import WorksWithAlexaConfigEntry
 from .api import AmazonAlexaSession
+from .battery_probe import async_probe_battery
 from .features import raw_entities
 from .models import Endpoint
 from .protocol import WorksWithAlexaError
@@ -70,6 +72,7 @@ async def async_get_config_entry_diagnostics(
     return {
         "unread_types": sorted(set(defined) - _KNOWN_TYPES),
         "devices": sorted(devices, key=lambda device: str(device["category"])),
+        "battery_probe": await async_probe_battery(session, coordinator.selected.values()),
         "schema": schema,
     }
 
@@ -139,7 +142,7 @@ async def _async_schema(
         for start in range(0, len(batch), _TYPES_PER_REQUEST):
             names = batch[start : start + _TYPES_PER_REQUEST]
             try:
-                found = await session.async_get_schema_types(schema_types_query(names))
+                found = await session.async_read(schema_types_query(names))
             except WorksWithAlexaError as err:
                 # Schema reads are a bonus: keep the device list whatever happens.
                 errors.append(_describe(err))

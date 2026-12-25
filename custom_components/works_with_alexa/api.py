@@ -249,9 +249,25 @@ class AmazonAlexaSession(SessionAuth):
             raise ApiConnectionError("Alexa returned no endpoint list")
         return items
 
-    async def async_get_schema_types(self, query: str) -> dict[str, Any]:
-        """Run one ``schema_types_query`` document, for diagnostics."""
-        return await self._async_graphql(query)
+    async def async_read(
+        self, query: str, variables: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Run one read-only GraphQL document, for diagnostics."""
+        return await self._async_graphql(query, variables, allow_null_fields=True)
+
+    async def async_get_phoenix_state(self, ids: list[str], kind: str) -> dict[str, Any]:
+        """Read device states from the Alexa web app's older API, for diagnostics.
+
+        ``kind`` is ``ENTITY`` or ``APPLIANCE``, whichever the ids are.
+        """
+        data = await self._async_request(
+            "POST",
+            f"https://alexa.{self.domain}/api/phoenix/state",
+            json_body={"stateRequests": [{"entityId": i, "entityType": kind} for i in ids]},
+        )
+        if not isinstance(data, dict):
+            raise ApiConnectionError("Alexa returned no device states")
+        return data
 
     async def async_set_feature(
         self,
