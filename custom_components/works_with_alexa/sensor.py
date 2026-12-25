@@ -17,7 +17,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE
+from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -29,7 +29,7 @@ from .entity import (
     WorksWithAlexaEntity,
     selected_entities,
 )
-from .models import Endpoint, Feature
+from .models import FEATURE_ENDPOINT_HEALTH, Endpoint, Feature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,6 +70,11 @@ class WorksWithAlexaSensor(WorksWithAlexaEntity, SensorEntity):
         if unit := TEMPERATURE_UNITS.get((feature.scale or "").upper()):
             self._attr_device_class = SensorDeviceClass.TEMPERATURE
             self._attr_native_unit_of_measurement = unit
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        elif feature.name == FEATURE_ENDPOINT_HEALTH:
+            self._attr_device_class = SensorDeviceClass.BATTERY
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+            self._attr_native_unit_of_measurement = PERCENTAGE
             self._attr_state_class = SensorStateClass.MEASUREMENT
         elif raw.get("type") == "Percentage":
             # An inventory level (a vacuum's filter or brush) measured in percent.

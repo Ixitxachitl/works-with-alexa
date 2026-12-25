@@ -20,7 +20,8 @@ kitbash):
 * ``lock`` -> lock (a lock/unlock pair has no plainer primitive);
 * ``motionSensor`` with a value -> binary sensor;
 * anything else read-only with a value -> sensor: a speaker's volume, a light
-  sensor's illuminance, a security panel's arm state, its siren's state.
+  sensor's illuminance, a security panel's arm state, its siren's state, the
+  battery level in ``endpointHealth``.
 
 Nothing to map (2026-11-07 audit): ``launcher`` (its target reads NOT_FOUND
 and its catalogs fail on Amazon's side), ``remoteVideoPlayer``,
@@ -51,7 +52,6 @@ from .models import (
     FEATURE_COLOR,
     FEATURE_COLOR_TEMPERATURE,
     FEATURE_CONNECTIVITY,
-    FEATURE_ENDPOINT_HEALTH,
     FEATURE_LOCK,
     FEATURE_MODE,
     FEATURE_MOTION_SENSOR,
@@ -96,7 +96,7 @@ SCENE_TRIGGER_CATEGORY = "SCENE_TRIGGER"
 # endpoint on the account -- phones, apps, scene triggers -- carries
 # connectivity, so a sensor per reachability flag would drag all 60 non-devices
 # into the picker. Reachability is reported as an attribute instead.
-_NEVER_SENSORS = frozenset({FEATURE_CONNECTIVITY, FEATURE_ENDPOINT_HEALTH})
+_NEVER_SENSORS = frozenset({FEATURE_CONNECTIVITY})
 
 # Features that are sensors even when writable. An action's property is its
 # *status* (IDLE / RUNNING); its operation performs the action rather than

@@ -52,6 +52,7 @@ def _role(feature: Feature, prop: str | None) -> str | None:
         "power": "power", "lock": "lock", "temperatureSensor": "temperature",
         "contactSensor": "contact", "brightness": "brightness",
         "colorTemperature": "color_temperature", "motionSensor": "motion",
+        "endpointHealth": "battery",
     }.get(feature.name)
     if capability_role:
         return capability_role

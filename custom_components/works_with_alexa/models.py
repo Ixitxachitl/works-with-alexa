@@ -58,6 +58,8 @@ _PRIMARY_PROPERTIES = {
     FEATURE_THERMOSTAT: ("targetSetpoint", "value", "thermostatModeValue"),
     FEATURE_TEMPERATURE_SENSOR: ("temperature", "value"),
     FEATURE_CONNECTIVITY: ("reachabilityStatusValue",),
+    # The battery level is the one endpointHealth property read.
+    FEATURE_ENDPOINT_HEALTH: ("batteryValue",),
     # Names below come from a schema introspection (2026-09-13), not a capture
     # write-up: `Lock.lockState`, `InventoryLevel.inventoryLevelValue`,
     # `ActionState.actionStateValue`.
@@ -85,8 +87,11 @@ _PRIMARY_PROPERTIES = {
 ALLOWED_RANGE_PROPERTY = "thermostatAllowedTemperatureRangeValue"
 
 # Properties whose value sits one field down in an object of its own: a siren's
-# state is `{"state": "OFF", ...}`.
-_NESTED_VALUES = {"sirenStateValue": "state"}
+# state is `{"state": "OFF", ...}`, a battery's level `{"levelPercentage": 80, ...}`.
+_NESTED_VALUES = {"sirenStateValue": "state", "batteryValue": "levelPercentage"}
+
+# Labels for features whose own name does not say what their value is.
+_LABELS = {FEATURE_ENDPOINT_HEALTH: "Battery"}
 
 # To and from Kelvin per scale: the formulas of Home Assistant's TemperatureConverter.
 _TO_KELVIN = {
@@ -151,7 +156,7 @@ class Feature:
         """
         if self.friendly_name:
             return self.friendly_name
-        return humanise(str(self.instance or self.name))
+        return _LABELS.get(self.name) or humanise(str(self.instance or self.name))
 
     @property
     def writable(self) -> bool:

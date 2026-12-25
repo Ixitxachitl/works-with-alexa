@@ -75,6 +75,10 @@ mutation ActivateScene($input: ActivateAutomationInput!) {
 # deprecated fields, 2026-11-10); both gave the same name on every endpoint, live,
 # the same day, in a separate read. This document, with `friendlyNameObject` and
 # `endpointReports` together, was proven live on 2026-11-10.
+#
+# The Battery fragment is spelled from the 2026-12-25 schema introspection. Amazon
+# leaves a property out of the reply unless its type is named here: without the
+# toggle, motion and thermostat fragments those features arrive with no properties.
 ENDPOINTS_QUERY = """
 query Endpoints {
   endpoints(endpointsQueryParams: {paginationParams: {disablePagination: true}}) {
@@ -115,6 +119,7 @@ query Endpoints {
           ... on Illuminance { illuminanceValue { value } }
           ... on ArmState { armStateValue }
           ... on SirenState { sirenStateValue { state } }
+          ... on Battery { batteryValue { levelPercentage } }
           ... on ThermostatConfigurationAllowedTemperatureRange {
             thermostatAllowedTemperatureRangeValue {
               heating { minimum { value scale } maximum { value scale } }
@@ -151,29 +156,6 @@ query Endpoints {
   }
 }
 """
-
-# For diagnostics only: the same endpoints, but every type by name and no values.
-# It selects only fields ENDPOINTS_QUERY already proves, so it cannot fail on an
-# unknown one. `id` joins it to the last poll and is not written out.
-ENDPOINT_TYPES_QUERY = """
-query EndpointTypes {
-  endpoints(endpointsQueryParams: {paginationParams: {disablePagination: true}}) {
-    items {
-      __typename
-      id
-      features {
-        __typename
-        name
-        instance
-        operations { name }
-        properties { __typename name }
-        configuration { __typename }
-      }
-    }
-  }
-}
-"""
-
 
 def schema_types_query(names: list[str]) -> str:
     """Introspect several types at once, aliased ``t0``, ``t1``... in order.

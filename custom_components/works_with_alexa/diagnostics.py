@@ -1,8 +1,10 @@
 """Diagnostics: which features and property types Alexa reports per device.
 
-A property type the poll does not name arrives without a value, so its feature
-yields no entity and nothing says why. The download lists every type the
-account carries and Alexa's own schema for them, which is what adding one to
+Amazon leaves a property out of the reply unless the poll names its type, so a
+feature this integration does not read looks empty and nothing says why. The
+download lists each device's features as the poll receives them, the property
+types Alexa defines that the poll does not name (``unread_types``), and Alexa's
+schema for the reported ones and for batteries, which is what adding one to
 ``queries.py`` needs: a guessed fragment fails the whole document.
 
 Values are never written, only whether one arrived. Names of devices, their
@@ -26,6 +28,8 @@ from .queries import ENDPOINTS_QUERY, schema_types_query
 
 # The types the poll already reads.
 _KNOWN_TYPES = frozenset(re.findall(r"\.\.\. on (\w+)", ENDPOINTS_QUERY))
+# What every feature property implements; its possible types are all there are.
+_PROPERTY_INTERFACE = "FeatureProperty"
 _BATTERY = re.compile("battery", re.IGNORECASE)
 _TYPE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -41,7 +45,7 @@ async def async_get_config_entry_diagnostics(
     coordinator = entry.runtime_data
     session = coordinator.session
     try:
-        items = await session.async_get_endpoint_types()
+        items = await session.async_get_raw_endpoints()
     except WorksWithAlexaError as err:
         return {"error": _describe(err)}
 
@@ -51,28 +55,22 @@ async def async_get_config_entry_diagnostics(
         for item in items
         if isinstance(item, dict)
     ]
-    features = [
-        feature
-        for item in items if isinstance(item, dict)
-        for feature in item.get("features") or [] if isinstance(feature, dict)
-    ]
     reported = {
         name
-        for feature in features
+        for item in items if isinstance(item, dict)
+        for feature in item.get("features") or [] if isinstance(feature, dict)
         for name in [
             *(_typename(prop) for prop in feature.get("properties") or []),
             _typename(feature.get("configuration")),
         ]
         if name
     }
-    containers = {
-        name for part in ([i for i in items if isinstance(i, dict)], features)
-        for value in part if (name := _typename(value))
-    }
+    schema = await _async_schema(session, reported)
+    defined = (schema["types"].get(_PROPERTY_INTERFACE) or {}).get("possible_types", [])
     return {
-        "unread_types": sorted(reported - _KNOWN_TYPES),
+        "unread_types": sorted(set(defined) - _KNOWN_TYPES),
         "devices": sorted(devices, key=lambda device: str(device["category"])),
-        "schema": await _async_schema(session, containers, reported),
+        "schema": schema,
     }
 
 
@@ -122,7 +120,7 @@ def _device(item: dict[str, Any], endpoint: Endpoint | None, selected: bool) -> 
 
 
 async def _async_schema(
-    session: AmazonAlexaSession, containers: set[str], reported: set[str]
+    session: AmazonAlexaSession, reported: set[str]
 ) -> dict[str, Any]:
     """Alexa's definitions of the reported types, and of anything about batteries.
 
@@ -132,9 +130,7 @@ async def _async_schema(
     types: dict[str, Any] = {}
     errors: list[str] = []
     follow = {name for name in reported if name not in _KNOWN_TYPES or _BATTERY.search(name)}
-    # The union or interface behind a feature's properties lists every property type.
-    unions: set[str] = set()
-    pending = containers | reported
+    pending = {"Endpoint", "Feature", _PROPERTY_INTERFACE} | reported
     for _ in range(_MAX_ROUNDS):
         batch = sorted(pending - types.keys())[: _MAX_TYPES - len(types)]
         if not batch:
@@ -156,14 +152,11 @@ async def _async_schema(
                 continue
             for field, target in described["fields"].items():
                 base = target.strip("[]!")
-                if name in containers and field == "properties":
-                    unions.add(base)
-                    pending.add(base)
                 if name in follow or _BATTERY.search(field) or _BATTERY.search(base):
                     follow.add(base)
                     pending.add(base)
             members = described["possible_types"]
-            if name in unions:
+            if name == _PROPERTY_INTERFACE:
                 members = [member for member in members if _BATTERY.search(member)]
             elif name not in follow:
                 members = []

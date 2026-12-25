@@ -41,7 +41,6 @@ from .protocol import (
 )
 from .queries import (
     ACTIVATE_SCENE_MUTATION,
-    ENDPOINT_TYPES_QUERY,
     ENDPOINTS_QUERY,
     SCENES_QUERY,
     SET_ENDPOINT_FEATURES_MUTATION,
@@ -231,27 +230,22 @@ class AmazonAlexaSession(SessionAuth):
 
     async def async_get_endpoints(self) -> dict[str, Endpoint]:
         """Fetch every endpoint with its live state, in one request."""
-        data = await self._async_graphql(ENDPOINTS_QUERY, allow_null_fields=True)
-        items = (data.get("endpoints") or {}).get("items")
-        if not isinstance(items, list):
-            # A never-null endpoint field left null (`id`, `endpointReports`) nulls
-            # that endpoint, and GraphQL then nulls the whole `[Endpoint!]` list:
-            # every endpoint is missing from this reply, not absent from the account.
-            raise ApiConnectionError("Alexa returned no endpoint list")
-
         endpoints: dict[str, Endpoint] = {}
-        for item in items:
+        for item in await self.async_get_raw_endpoints():
             if (endpoint := parse_endpoint(item)) is not None:
                 endpoints[endpoint.endpoint_id] = endpoint
 
         _LOGGER.debug("Fetched %s endpoints", len(endpoints))
         return endpoints
 
-    async def async_get_endpoint_types(self) -> list[Any]:
-        """Every endpoint's features and their type names, for diagnostics."""
-        data = await self._async_graphql(ENDPOINT_TYPES_QUERY, allow_null_fields=True)
+    async def async_get_raw_endpoints(self) -> list[Any]:
+        """The endpoint list as Alexa sent it, for the poll and for diagnostics."""
+        data = await self._async_graphql(ENDPOINTS_QUERY, allow_null_fields=True)
         items = (data.get("endpoints") or {}).get("items")
         if not isinstance(items, list):
+            # A never-null endpoint field left null (`id`, `endpointReports`) nulls
+            # that endpoint, and GraphQL then nulls the whole `[Endpoint!]` list:
+            # every endpoint is missing from this reply, not absent from the account.
             raise ApiConnectionError("Alexa returned no endpoint list")
         return items
 
