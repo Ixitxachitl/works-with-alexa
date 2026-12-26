@@ -131,9 +131,6 @@ You sign in on Amazon, in your own browser. Passwords and verification codes sta
    Assistant needs. Tap or click the address bar to show the full address (it starts with
    `https://www.amazon.<domain>/ap/maplanding`), copy all of it, paste it into Home Assistant and
    submit. Some browsers show a blank page instead; that is correct too.
-
-   <img src="../protected-assets/screenshots/signin_landing_page_copy_address.jpg" alt="Amazon's SORRY page with a dog after sign-in, with the address bar outlined in red: copy this address" width="250">
-
 6. **Step 3 of 3:** open **Devices** and tick the ones you want. Open **Scenes** if you want any as
    buttons. Each list returns to this page, which shows how many you chose, and you can open
    either one again. Nothing is ticked at first.
@@ -528,8 +525,9 @@ the sign-in itself.
 
 The source code is licensed under the [MIT License](../LICENSE).
 
-The repository-root README, everything in `custom_components/works_with_alexa/brand/` and everything in
-`protected-assets/` are not licensed under the MIT License; see [NOTICE.md](../NOTICE.md) for what they may be used for.
+The repository-root README and everything in `custom_components/works_with_alexa/brand/`,
+`custom_components/works_with_alexa/protected_assets/` and `protected-assets/` are not licensed under the MIT License; see
+[NOTICE.md](../NOTICE.md) for what they may be used for.
 
 Amazon, Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. This project is not
 affiliated with, authorised by, or endorsed by Amazon, and is not a supported product.

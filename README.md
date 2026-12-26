@@ -145,8 +145,6 @@ Setup is one sign-in on Amazon, then a list of your devices to tick.
 
 <p>After sign-in, Amazon shows a page that says <b>"SORRY, we couldn't find that page"</b>, with a dog. <b>That is correct, not an error: sign-in worked.</b> The page's address carries the code Home Assistant needs. Tap or click the address bar to show the full address, copy all of it, and paste it into Home Assistant. Some browsers show a blank page instead; that is correct too.</p>
 
-<p><img src="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/screenshots/signin_landing_page_copy_address.jpg" alt="Amazon's SORRY page with a dog after sign-in, with the address bar outlined in red: copy this address" width="250"></p>
-
 <h4>If Amazon rejects the address</h4>
 
 <p>Tick <b>Start a new sign-in</b> to get a fresh link.</p>
@@ -197,7 +195,8 @@ it implements the sign-in itself.
 ## License and trademarks
 
 - The source code is licensed under the [MIT License](https://github.com/frozenmartini/works-with-alexa/blob/main/LICENSE).
-- This README and everything in [`/brand/`](https://github.com/frozenmartini/works-with-alexa/tree/main/custom_components/works_with_alexa/brand)
+- This README and everything in [`/brand/`](https://github.com/frozenmartini/works-with-alexa/tree/main/custom_components/works_with_alexa/brand),
+  [`/protected_assets/`](https://github.com/frozenmartini/works-with-alexa/tree/main/custom_components/works_with_alexa/protected_assets)
   and [`protected-assets/`](https://github.com/frozenmartini/works-with-alexa/tree/main/protected-assets) are not licensed
   under the MIT License. The original project materials among them are Copyright © 2026 frozenmartini. They may be
   displayed and copied as needed to use, install, develop and contribute to this project, but may not be reused as

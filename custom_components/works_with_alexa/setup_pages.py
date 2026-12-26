@@ -18,7 +18,7 @@ from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
 
-_FOLDER = Path(__file__).with_name("setup_pictures")
+_FOLDER = Path(__file__).parent / "protected_assets" / "setup_pictures"
 _ADDRESS = f"/{DOMAIN}/setup_pictures"
 _SERVED = f"{DOMAIN}_setup_pictures"
 
