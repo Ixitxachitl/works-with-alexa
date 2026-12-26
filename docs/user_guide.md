@@ -1,55 +1,25 @@
-<p align="center">
-  <img src="../custom_components/works_with_alexa/brand/icon.png" width="150" height="150" alt="Works with Alexa icon">
-</p>
+# Works with Alexa: user guide
 
-<h1 align="center">Works with Alexa</h1>
-
-<p align="center">
-  Home Assistant integration for the devices that only work with <b>Alexa</b>.
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Home%20Assistant-2026.3%2B-41BDF5" alt="Home Assistant 2026.3 or later">
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT">
-</p>
-
-<p align="center">
-  <sub>Unofficial. Not affiliated with or endorsed by Amazon.</sub>
-</p>
-
-<p align="center">
-  <sub>The full guide. For the short overview, see the <a href="../README.md">README</a>.</sub>
-</p>
-
----
+The full guide. For the short overview, see the [README](../README.md).
 
 ## Contents
-
-**Start here**
 
 - [What it does](#what-it-does)
 - [Requirements](#requirements)
 - [Install](#install)
 - [Setup](#setup)
-
-**Using it**
-
+  - [Sign in and choose your devices](#sign-in-and-choose-your-devices)
+  - [Which devices are offered](#which-devices-are-offered)
+- [Sign-in and what is stored](#sign-in-and-what-is-stored)
 - [Entities](#entities)
 - [Scenes](#scenes)
 - [Options](#options)
-- [Commands and polling](#commands-and-polling)
+  - [Commands and polling](#commands-and-polling)
 - [Whole devices with Kitbash](#whole-devices-with-kitbash)
-
-**When something is wrong**
-
 - [Troubleshooting](#troubleshooting)
 - [Known limitations](#known-limitations)
-- [What is verified](#what-is-verified)
-
-**More**
-
-- [Sign-in and what is stored](#sign-in-and-what-is-stored)
 - [For developers](#for-developers)
+  - [What is verified](#what-is-verified)
 - [Acknowledgements](#acknowledgements)
 - [License and trademarks](#license-and-trademarks)
 
@@ -57,36 +27,36 @@
 
 ## What it does
 
-It brings devices that only exist in Alexa into Home Assistant: things with no Home Assistant
-integration of their own, reachable only through your Amazon account.
+If your smart device shows up in the Alexa app, has no Home Assistant integration of its own and
+can be reached only through your Amazon account, Works with Alexa can bring it into Home Assistant.
+It signs in to your Amazon account the way the iOS Alexa app does. You choose which devices to
+bring in.
 
-It signs in the way the iOS Alexa app does, reads the devices Alexa knows about, and turns each
-thing a device can do into one Home Assistant entity.
+A *feature* is one thing Alexa reports that a device can do, such as turn on, change speed or
+measure temperature. Each feature gives you a raw entity with Alexa's own labels, options and limits.
+Home Assistant groups these entities under one device.
+For example, a fan might give you a power switch, a speed dropdown and a direction dropdown.
+You can use each one in dashboards, automations and scripts. The integration leaves the work of
+assembling them into a fan to you or to [Kitbash](#whole-devices-with-kitbash).
 
-- **One entity per feature.** Power is a switch, a mode is a dropdown, a level is a number, a lock
-  is a lock, a reading is a sensor.
-- **Raw.** Each entity is named as Alexa names it, with Alexa's own options and limits, and shows
-  the value Alexa reports. Nothing is assembled, held or guessed.
-- **You choose the devices.** Only the devices you tick come into Home Assistant.
-- **Scenes.** Each Alexa scene you tick becomes a button.
-- **Polled.** The integration does not listen for live updates. It asks on a timer, and only about
-  the devices you chose. See [Commands and polling](#commands-and-polling).
+This integration is for your Alexa smart home devices. **Amazon Echo devices are not supported.**
+The integration does not play music or make announcements on Echo speakers or displays, and it does
+not expose Home Assistant devices to Alexa.
+If your device has its own Home Assistant integration, that integration is the better choice.
 
-Building whole devices from these entities (a fan from a power switch, a speed dropdown and a
-direction dropdown, say) is left to you, or to the companion integration
-[Kitbash](#whole-devices-with-kitbash).
-
-> This uses Amazon's **unofficial** Alexa account API, the one the Alexa app uses, not the official
-> Smart Home Skill API. Amazon can change or block it at any time. Nothing here is endorsed by
-> Amazon.
+Works with Alexa uses Amazon's unofficial Alexa account API, the interface the Alexa app uses.
+It does not use the official Smart Home Skill API. Amazon can change or block the account API at
+any time.
 
 ## Requirements
 
-- Home Assistant **2026.3.0** or newer, including support for the bundled integration icon.
-- An Amazon account, with the devices already set up in the Alexa app.
-- Internet access. Everything goes through Amazon's cloud.
+You need Home Assistant **2026.3.0** or newer and an Amazon account with your devices already set
+up in the Alexa app. You also need internet access because the integration connects to your
+devices through Amazon's cloud.
 
-There are no Python requirements beyond Home Assistant itself.
+The Marketplace and HACS check your Home Assistant version when you install. If you install
+manually, check the version yourself. You do not need an add-on or any Python packages beyond
+those included with Home Assistant.
 
 ## Install
 
@@ -96,361 +66,390 @@ There are no Python requirements beyond Home Assistant itself.
 2. Select **Install**.
 3. Restart Home Assistant.
 
-If it does not appear, open the ⋮ menu and choose **Custom repositories**. Paste
-`https://github.com/frozenmartini/works-with-alexa` and choose the type **Integration**. Adding a
-repository asks you to connect GitHub first.
+If the search does not find the integration, open the ⋮ menu, choose **Custom repositories** and
+select **Add from link**. You can also select the link icon beside the search box. Paste
+`https://github.com/frozenmartini/works-with-alexa` into **GitHub link** and select **Add**. You
+can do this without a GitHub account.
 
 ### HACS (Home Assistant before 2026.11)
 
 1. Open HACS and search for **Works with Alexa**.
-2. Download it.
+2. Download the integration.
 3. Restart Home Assistant.
 
-If it does not appear, open the ⋮ menu in HACS, choose **Custom repositories**, and add this
-repository with the type **Integration**.
+If the search does not find the integration, open the ⋮ menu in HACS and choose **Custom repositories**. Add this repository with the type **Integration**.
 
 ### Manually
 
 Copy `custom_components/works_with_alexa/` into `<config>/custom_components/` and restart Home
 Assistant.
 
-Whichever route you take, finish with [Setup](#setup).
+After you restart Home Assistant, continue with [Setup](#setup).
 
 ## Setup
 
-You sign in on Amazon, in your own browser. Passwords and verification codes stay on Amazon.
+### Sign in and choose your devices
 
 1. Open **Settings**, then **Devices & services**. Select **Add integration** and search for
-   **Works with Alexa**.
-2. On Home Assistant 2026.11 or newer, a first page shows what the integration does. Submit it.
-3. **Step 1 of 3:** pick your Amazon Alexa server, the Amazon site your account is on.
-4. **Step 2 of 3:** open **Go to Amazon's own sign-in page** and keep Home Assistant open. Complete
-   sign-in and any verification on Amazon.
-5. Amazon then shows a page that says **"SORRY, we couldn't find that page"**, with a dog.
-   **That is correct, not an error: sign-in worked.** The page's address carries the code Home
-   Assistant needs. Tap or click the address bar to show the full address (it starts with
-   `https://www.amazon.<domain>/ap/maplanding`), copy all of it, paste it into Home Assistant and
-   submit. Some browsers show a blank page instead; that is correct too.
-6. **Step 3 of 3:** open **Devices** and tick the ones you want. Open **Scenes** if you want any as
-   buttons. Each list returns to this page, which shows how many you chose, and you can open
-   either one again. Nothing is ticked at first.
-7. Select **Finish**. You can change all of it later in [Options](#options).
+   **Works with Alexa**. If you have already set up one Amazon account and want to add another,
+   select **Add hub** on the integration's page.
+2. On Home Assistant 2026.11 or newer, the first page shows what the integration does. Submit it
+   to continue.
+3. **Step 1 of 3:** Pick your Amazon Alexa server, the regional Amazon site you use for this
+   account.
+4. **Step 2 of 3:** Select **Go to Amazon's own sign-in page** and keep Home Assistant open. Sign
+   in and complete any verification on Amazon's page. Your password and verification codes stay
+   on Amazon.
+5. Expect a page with a dog and the message **"SORRY, we couldn't find that page"**, or a blank
+   page. Either one means your sign-in worked. Tap or click the address bar to reveal the full
+   address, which starts with `https://www.amazon.<domain>/ap/maplanding`. Copy the whole address,
+   paste it into Home Assistant and submit it. Keep the address private because it contains your
+   sign-in code.
 
-Good to know:
+   <picture>
+     <source media="(min-width:626px)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/custom_components/works_with_alexa/protected_assets/setup_pictures/signin-copy-desktop.svg">
+     <img src="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/custom_components/works_with_alexa/protected_assets/setup_pictures/signin-copy-phone.svg" alt="Amazon's page with a dog and the words SORRY, we couldn't find that page. The browser's address bar is circled in red.">
+   </picture>
 
-- **If Amazon rejects the pasted address**, tick **Start a new sign-in** to get a fresh link.
-- **If Amazon cannot be reached** after you paste the address, paste the same address again and
-  submit. Start a new sign-in only if Amazon then rejects it.
-- **If a list cannot be read**, its page says so. Submit goes back to Step 3, and opening the list
-  there tries again. You can also finish without it: only what you ticked is added.
-- **The polling interval starts at 2 minutes.** Change it in [Options](#options).
-- **One entry per Amazon account.** A second setup of the same account is refused.
-- **Setup sends no commands.** Setting up the integration or ticking a device never controls
-  anything.
+6. **Step 3 of 3:** Open **Devices** and tick the ones you want. If you want scenes as buttons,
+   open **Scenes** and tick those too. Submitting a list brings you back to this page, which shows
+   how many you chose. You can open either list again.
+7. Select **Finish**. You can change your choices later in [Options](#options).
 
-What is kept after sign-in is in [Sign-in and what is stored](#sign-in-and-what-is-stored).
+If Amazon rejects the address you pasted, tick **Start a new sign-in** to get a fresh link. If
+Home Assistant cannot reach Amazon, paste the same address again and submit it.
 
-## Entities
+If a list cannot be read, its page says so. Submit that page to return to Step 3, then open the
+list to try again. You can also finish without it. The integration adds only what you ticked.
 
-### What each Alexa feature becomes
-
-One entity per Alexa feature, for the devices you ticked:
-
-| Alexa feature | Home Assistant entity | Notes |
-|---|---|---|
-| `power`, `toggle` | `switch` | Power is named "Power"; toggles take Alexa's label (Auto, Mute, Oscillate…) |
-| `mode` | `select` | Options are Alexa's labels (Low/Medium/High/Turbo, Exhaust/Direct, Auto/Natural/Normal/Sleep) |
-| `range`, writable | `number` | Bounds and step are the device's own (0–6, 60–90, 0–100 Percent…) |
-| `brightness`, `percentage`, `powerLevel`, writable | `number` | Whole numbers 0–100, Alexa's own rule for these (no device declares a range); brightness and percentage in % |
-| `colorTemperature`, writable | `number` | 1,000–10,000 K, Alexa's own rule; a bulb that covers less goes to its nearest value |
-| `color`, writable | three `number`s: "Color Hue", "Color Saturation", "Color Brightness" | Alexa's own rule: hue 0–360, saturation and brightness 0–1. Setting one sends all three; shown as Alexa reports them, even while the light is off |
-| `thermostat` | one `number` per setpoint + a "Thermostat Mode" `select` | Target, lower and upper setpoints as the device reports them; modes as Alexa lists them. Bounds are Alexa's allowed range when the device sends one, otherwise 40–120 °F step 1, 5–50 °C step 0.1, 278–323 K step 0.1 |
-| `lock` | `lock` | Locked / unlocked / jammed |
-| `motionSensor` | `binary_sensor` | Motion: on when Alexa reports DETECTED, read at each poll |
-| anything else read-only with a value | `sensor` | Temperatures carry °F, °C or K as Alexa reports; a vacuum's action status reads IDLE / RUNNING; a speaker's volume, a light sensor's reading (no unit, since Alexa gives none), a security panel's arm state and its siren state |
-| scene | `button` | See [Scenes](#scenes) |
-
-Thus a fan's speed can be a `select` on one fan and a `number` on another, depending on how the
-fan reports it to Alexa.
-
-### Names and devices
-
-- Each Alexa device is one Home Assistant device, with Alexa's name, manufacturer and model. All
-  of its entities sit under it.
-- An entity takes Alexa's label for the feature where Alexa gives one (Fan Speed, Direction,
-  Opening, Mute…). Otherwise it takes a readable form of Alexa's own name for it: Power,
-  Temperature Sensor, Robot Clean.
-- A lock takes the device's name.
+You can set up each Amazon account once. Home Assistant refuses a second setup of the same account.
 
 ### Which devices are offered
 
-Entities come only from the features Alexa's server reports for each device. The device type the
-Alexa app shows plays no part: the Kohler Anthem Plus shower system, which the Alexa app lists as
-Other, is mapped from its reported features like any other device.
+The list includes a device if Alexa's server reports at least one supported feature for it.
+[Entities](#entities) explains what each supported feature becomes.
+The same rule applies regardless of the manufacturer or the category you see in the Alexa app,
+including Other. An app or service that Alexa lists as a device can qualify if it has power
+controls. An Echo that reports a temperature can supply a sensor. If a device supplies only sensors
+or binary sensors, the list marks it as read-only.
 
-- Only devices with at least one supported feature are offered, whatever their category or
-  manufacturer.
-- Devices that yield only sensors or binary sensors are marked read-only in the list.
-- An application endpoint with power controls can be offered. An Echo Show with a temperature
-  value can yield a sensor.
-- Scene triggers are never offered as devices. Scenes have [their own list](#scenes).
-- A feature of a kind the integration does not know is left out until it is implemented.
+Scene triggers never appear in the device list. They have [their own list](#scenes), described in
+the Scenes section. All devices and scenes start unticked. Neither setup nor selecting a device
+sends a command to it.
 
-### Values are shown as Alexa reports them
-
-Every value shows as Alexa reports it, whether the device is on or off.
-
-- Some devices report `0` for every setting while off. A number then reads `0`, even below its
-  minimum, and a mode select reads unknown, because `0` is not one of its options.
-- A switch is on for `ON`, off for `OFF`, and unknown for anything else.
-- Holding a last value while a device is off is left to whatever uses these entities.
-- A number whose Alexa unit is plain "Degrees" has no unit in Home Assistant. Celsius or
-  Fahrenheit is never guessed.
-
-Alexa is itself a relay. A device reaches Alexa through its maker's cloud and a linked skill, or
-directly, and its maker decides what it reports. A skill-linked device's values and reachability
-are what its maker's cloud last told Alexa: a device unplugged for a long time can keep reporting
-its last state.
-
-### Attributes
-
-Device entities also carry these attributes, each left out when Alexa sends nothing for it:
-
-| Attribute | Meaning |
-|---|---|
-| `reachable` | Alexa's own connectivity flag. Not tied to availability, and not proof the device is live |
-| `alexa_value` | Alexa's last reported value for what the entity shows, before Home Assistant's mapping (a mode's `"0"`, a lock state Home Assistant has no name for). Never a pending write. Not recorded on numbers and sensors, where it repeats the state |
-| `alexa_reporters` | Who reports the device to Alexa, as Alexa sends it: `SKILL` (the maker's cloud, through a linked Alexa skill), `AAA` (registered with Amazon directly), `ALEXABRIDGE`. A list, since a few devices have several. Not recorded |
-| `wwa_feature` | What the entity is, for other integrations to read. See [The `wwa_feature` attribute](#the-wwa_feature-attribute) |
-
-## Scenes
-
-Scenes have their own list: under **Scenes** in the last step of setup, and in Options.
-
-- The list is read from Alexa only when you open it, never on a timer. The buttons work without it.
-- A scene you rename in Alexa keeps its old name here until you open the list in Options and submit.
-- They start entirely unticked, including on installations that existed before scenes were added.
-  Ticking devices does not tick any scene.
-- Each ticked scene becomes a `button` entity. All of them sit under one device card named
-  **Scenes**.
-- Pressing a button asks Alexa to run that scene. A button has no on/off state.
-- A failed press shows an error. Amazon's reply does not say whether the device acted.
-
-## Options
-
-Open **Settings**, then **Devices & services**, then **Works with Alexa**, and select the gear. It
-opens the same page as the last step of setup, with what is stored now under each row. Each page
-saves and closes when you submit it.
-
-- **Devices** reads the account's devices and shows them with your current choices ticked. The row
-  says **All** for an older installation that never stored a choice: it uses every device.
-- **Scenes** does the same for scenes. A scene that no longer exists in Alexa is not
-  shown, and its button goes when you submit.
-- If a list cannot be read, the page says so and your saved choices are kept.
-- Unticking a device or a scene removes its entities from Home Assistant.
-- **Polling interval** changes only how often Alexa is asked. See
-  [Commands and polling](#commands-and-polling).
-- **Amazon sign-in** opens the sign-in page and replaces the sign-in. See
-  [Replacing a sign-in](#replacing-a-sign-in).
-
-Saving reloads this integration, when anything changed, without signing in again.
-
-## Commands and polling
-
-The integration does not listen for live updates from Alexa. It asks for the state instead.
-
-- **One question per interval.** Each poll is one query, about the devices you chose and nothing
-  else. With no device chosen there is no poll. The interval is 2 minutes by default and 1 minute at
-  least.
-- **Only values are polled.** Names, models, options, ranges, supported operations and who reports a
-  device are read once, when Home Assistant starts or the integration reloads. After a change to one
-  of these in Alexa, reload the integration. Do the same if a device you chose was missing from that
-  first read: it is not asked for again until then.
-- **A read after a command.** Alexa is asked again about 5 seconds after a command. Commands sent
-  close together share that read. A value still not confirmed after 15 seconds gets one more.
-- **Longer waits while Amazon refuses.** After a failed read the next one follows a minute later. If
-  that fails too, the usual interval applies again. If Amazon says "too many requests" twice in a
-  row, the integration waits 5 minutes each time, or your interval if that is longer, until it is
-  answered again. Entities are unavailable meanwhile.
-- **Controls respond at once.** A switch, select, number, thermostat setting or lock shows its new
-  value before the request leaves. The next poll that matches confirms it.
-- **A failed command rolls back**, without overwriting a newer request.
-- **An unconfirmed value expires after 30 seconds**, whatever the polling interval, and the entity
-  goes back to what Alexa reports.
-- **Sensors only ever show what Alexa reported.**
-
-A change made at the device itself, or in the maker's app, shows in Home Assistant at the next
-poll after Alexa has it.
-
-## Whole devices with Kitbash
-
-This integration stops at raw entities, on purpose. A fan arrives as a power switch, a speed
-dropdown and an oscillate switch, not as a Home Assistant `fan`.
-
-[Kitbash](https://github.com/frozenmartini/kitbash) is the companion integration that assembles
-entities into whole devices for Apple Home: a fan's power switch, speed dropdown and oscillate
-switch become one fan tile. The two are independent. Kitbash reads these entities through Home
-Assistant and never calls Alexa, and this integration works without it.
-
-You can also build on the raw entities yourself, with Home Assistant's template entities or your
-own automations.
-
-## Troubleshooting
-
-**Amazon shows "SORRY, we couldn't find that page" after I sign in.**
-That is the right page. Copy its full address and paste it into Home Assistant. See
-[Setup](#setup).
-
-**Home Assistant does not accept the address I pasted.**
-Paste the full `https://` address of the final `/ap/maplanding` page, on your Amazon Alexa
-server, including its code. If Amazon rejected the sign-in itself, tick **Start a new
-sign-in** and sign in again.
-
-**"This Amazon account is already set up."**
-Each account has one entry. To sign in again, select the gear, then **Amazon sign-in**.
-
-**"That sign-in was for a different Amazon account."**
-Replacing a sign-in has to use the account the entry was set up with.
-
-**A device is missing from the list.**
-Only devices with a supported feature are listed. See
-[Which devices are offered](#which-devices-are-offered).
-
-**A number reads 0, or a dropdown reads unknown, while the device is off.**
-The device reports `0` to Alexa while it is off, and the entity shows what Alexa reports. See
-[Values are shown as Alexa reports them](#values-are-shown-as-alexa-reports-them).
-
-**A change made at the device shows up late.**
-State is polled. You can lower the polling interval in [Options](#options). Its limits are in
-[Commands and polling](#commands-and-polling).
-
-**A device I unplugged still shows its last state.**
-Its maker's cloud is still reporting that state to Alexa. `reachable` is Alexa's flag, not proof
-the device is live.
-
-**A scene button did nothing.**
-Check that the scene runs when you ask Alexa, for example "Alexa, turn on Open Vanes". The button
-asks Alexa to run the same scene, and Amazon's reply does not say whether the device acted.
-
-**Home Assistant asks me to sign in again.**
-Amazon rejected the stored sign-in. Open the prompt from the integration in **Settings**, then
-**Devices & services**: it opens on the sign-in page. Your device and scene choices are kept.
-
-## Known limitations
-
-- **The API is unofficial.** Amazon can change or block it without notice.
-- **Cloud only.** There is no local path to any of these devices.
-- **Polled, not pushed.** A change made outside Home Assistant shows at the next poll.
-- **It shows what Alexa reports.** What a device reports while off, unplugged or unreachable is
-  its maker's choice.
-- **One entity per feature.** There are no `fan`, `climate`, `cover` or `vacuum` entities here.
-  Assembling whole devices is [Kitbash](#whole-devices-with-kitbash)'s job.
-- **Unknown features are left out.** A control of a kind the integration does not know is not
-  imported until it is implemented. A command name alone is not enough to import it.
-- **Sign-in outside amazon.com** is verified live on amazon.it only.
-
-## What is verified
-
-| Operation | Status |
-|---|---|
-| Discovery and capability classification | Verified with live read-only queries |
-| Direct browser enrollment, phone 2FA and token refresh | Verified live in separate experimental storage. Outside amazon.com, the sign-in link (`/ap/signin` with the marketplace handle) is verified live on amazon.it only |
-| Scene activation | Verified live. A scene button asks Alexa to run the scene, as asking Alexa by voice does, so a scene Alexa runs by voice should run from its button. Tested with ShadeAuto scenes: the vanes physically closed. Amazon's reply does not report whether the device acted |
-| Scene buttons, options management and development logs | Verified live: scene buttons, adding, editing and removing devices and scenes, and scene acknowledgements in the development logs |
-| Capability mapping and optimistic concurrency/expiry | Verified live: mapping and optimistic confirmation after Core restarts. Overlapping-failure handling is verified by automated tests |
-| Fan on/off, speed (mode), direction, toggles, range numbers | Verified live |
-| Thermostat setpoints and mode | Verified live from Home Assistant on an ecobee: mode, lower and upper setpoints confirmed by the next poll. In AUTO, a target-setpoint write moved both lower and upper on the device, and Alexa does not report the target back |
-| Lock / unlock | Verified live from Home Assistant on a Lockly smart lock: both commands accepted, the door actuated, and the next poll confirmed the state |
-| Vacuum (Roborock) | Verified live: the power switch, and cleaning and dock status as sensors. Alexa's cleaning actions are read as status, not sent |
-| Kohler Anthem and Anthem Plus shower system (Alexa type Other) | Verified live: every entity mapped from their reported features |
+If you have trouble with sign-in or your device list, see [Troubleshooting](#troubleshooting).
 
 ## Sign-in and what is stored
 
 ### What is stored
 
-Connection entries store the refresh token, `macDms`, a device serial, the marketplace, and when
-and how you signed in.
+Home Assistant saves a refresh token that lets the integration renew its sign-in. The entry for
+your account also stores `macDms`, a device serial, your Amazon server, and when and how you
+signed in. It keeps your device and scene choices too, along with the names of the scenes you
+chose. This lets the integration create the scene buttons without asking Amazon.
 
-- **No email address and no password is stored.**
-- The account is recorded only as a one-way SHA-256 key of its email. That is how the integration
-  recognises the same account at reauthentication and refuses a second setup of it. The key cannot
-  be turned back into the email, but anyone who already knows an email can check whether it
-  matches.
-- Entries created by 0.1.0, which stored the email, are converted the first time they load.
-- Access tokens, cookies and the CSRF token are rebuilt on every start and never saved.
-- An authentication failure starts Home Assistant's reauthentication flow. Stored credentials are
-  never deleted on an error.
+The entry stores neither your email address nor your password. It identifies your account by a
+one-way SHA-256 key calculated from your email address. The integration uses that key to
+recognise your account when you sign in again and to prevent a second setup of the same account.
+Someone who already knows an email address can check whether it matches the key. The key itself
+cannot be converted back into the address.
+
+Version 0.1.0 stored the email address. The integration converts entries from that version the
+first time they load. On every start, it rebuilds the access tokens, cookies and CSRF token it
+uses to make requests. It never saves those items or deletes stored credentials because of an
+error.
 
 ### Replacing a sign-in
 
-Select the gear, then **Amazon sign-in**. The sign-in page opens there, for the Amazon server you
-already use. Home Assistant's own prompt to sign in again opens the same page, and goes away when
-you replace the sign-in from the gear.
+Open [Options](#options) and select **Amazon sign-in**. The sign-in page opens for the Amazon
+server you already use. To change the server, tick **Start a new sign-in**.
 
-- To change the server, tick **Start a new sign-in**. The polling interval stays as it is.
-- The integration checks that you signed in to the same account. A sign-in to a different account
-  is refused.
-- A new sign-in keeps your device and scene choices, and reuses the entry's device serial.
-- If verification fails temporarily after Amazon accepted the sign-in, submit the form again
-  without starting another sign-in.
+If Amazon rejects the stored sign-in, Home Assistant asks you to sign in again. Home Assistant
+calls this *reauthentication*. Its prompt under **Settings**, then **Devices & services**, opens
+the same page. The prompt goes away if you replace the sign-in from Options instead.
 
-### Renewal
+Use the same Amazon account. The integration refuses a sign-in to a different account. Your device
+and scene selections and your polling interval stay in place, and the entry keeps its device
+serial.
 
-Credential rotation belongs to the session that started it: a late refresh from an older session
-cannot overwrite a completed replacement sign-in.
+If Amazon accepts the sign-in but Home Assistant temporarily cannot verify the account, submit
+the form again without starting another sign-in. This applies during setup as well as
+reauthentication.
 
-Scheduled renewal retries recoverable cookie and CSRF failures after 60 seconds, doubling the wait
-after each further failure, up to an hour. For scheduled renewal, only a confirmed rejection of
-the root credential asks you to sign in again.
+## Entities
+
+### What each Alexa feature becomes
+
+Each device you select gets an entity for each supported feature. Where Alexa reports several
+settings for a feature, such as the components of a colour, you get a separate control for each
+setting.
+
+| Alexa feature | Home Assistant entity | What you see |
+|---|---|---|
+| `power`, `toggle` | `switch` | The power switch is named "Power". A toggle uses Alexa's label, such as Auto, Mute or Oscillate. |
+| `mode` | `select` | The dropdown uses Alexa's labels. One device might offer Low, Medium, High and Turbo. Another might offer Exhaust and Direct, or Auto, Natural, Normal and Sleep. |
+| Writable `range` | `number` | The device supplies the limits and step. For example, Alexa might report a range of 0–6, 60–90 or 0–100 Percent. |
+| Writable `brightness`, `percentage`, `powerLevel` | `number` | Alexa defines these settings as whole numbers from 0 to 100. Devices do not declare their own range for them. Brightness and percentage use %. |
+| Writable `colorTemperature` | `number` | Alexa allows 1,000–10,000 K. A bulb with a narrower range goes to the nearest value it supports. |
+| Writable `color` | Three `number` entities | "Color Hue" ranges from 0 to 360. "Color Saturation" and "Color Brightness" each range from 0 to 1. Alexa defines these limits. Changing one component sends all three, so a command fails until Alexa has reported all three. Each component shows the value Alexa reports even when the light is off. |
+| `thermostat` | Setpoint `number` entities and a "Thermostat Mode" `select` | Each temperature setting the device reports (target, lower or upper) has its own number. Setting the lower or upper one also sends the other unchanged. The dropdown lists the modes Alexa reports. The numbers use Alexa's allowed range when the device supplies one. The defaults are 40–120 °F in steps of 1, 5–50 °C in steps of 0.1, or 278–323 K in steps of 0.1. |
+| `lock` | `lock` | The lock can show locked, unlocked or jammed. |
+| `motionSensor` | `binary_sensor` | The integration reads motion at each poll. The sensor is on when Alexa reports DETECTED. |
+| Other read-only features with a value | `sensor` | Temperatures use °F, °C or K as Alexa reports them. Percentage readings, such as a vacuum's filter or brush level, use %. A vacuum can report IDLE or RUNNING as its action status. Other examples include speaker volume and a security panel's arm and siren states. A light sensor's reading has no unit because Alexa supplies none. |
+| Scene | `button` | Press the button to ask Alexa to run the scene. See [Scenes](#scenes). |
+
+For example, speed can be a `select` on one fan and a `number` on another. The entity you get
+depends on how the fan reports its speed to Alexa.
+
+### Names and devices
+
+Each Alexa device appears as one Home Assistant device with the name, manufacturer and model
+Alexa reports. All its entities sit under that device.
+
+An entity uses Alexa's label for its feature, such as Fan Speed, Direction, Opening or Mute. If
+Alexa supplies no label, the entity uses a readable form of Alexa's feature name, such as Power,
+Temperature Sensor or Robot Clean. A lock uses the device's name.
+
+### Values are shown as Alexa reports them
+
+The integration shows what Alexa reports, whether the device is on or off. If an automation
+needs the last setting from before the device was switched off, the automation must keep that
+value itself. The same applies to anything else that uses the raw entities.
+
+Some devices report `0` for every setting while off. A number then shows `0` even if its minimum
+is higher. A mode dropdown shows unknown whenever the reported value is outside its list of
+options, and that includes `0`. A switch shows on for `ON`, off for `OFF` and unknown for anything
+else.
+
+A range number has no unit in Home Assistant, even if Alexa supplies one. For example, if Alexa
+says "Degrees", the integration does not guess whether it means Celsius or Fahrenheit. A
+thermostat setpoint uses Celsius if its scale is anything other than Celsius, Fahrenheit or
+Kelvin.
+
+A device can report to Alexa directly or through its maker's cloud using a linked Alexa skill.
+Its maker decides what it reports. For a skill-linked device, Alexa relays the last values and
+reachability its maker's cloud supplied. Even a device that has been unplugged for a long time
+can still show its last state.
+
+### Attributes
+
+Device entities carry the following attributes. If Alexa sends nothing for an attribute, the
+integration leaves it out.
+
+| Attribute | Meaning |
+|---|---|
+| `reachable` | This is Alexa's connectivity flag. It is independent of entity availability and cannot confirm that the device is live. |
+| `alexa_value` | This is Alexa's last reported value for what the entity shows, before Home Assistant maps it to an entity state. Examples include a mode's `"0"` and a lock state that Home Assistant has no name for. A pending command never changes this attribute. On numbers and sensors it repeats the state, so it stays on the entity but is excluded from Home Assistant's history. |
+| `alexa_reporters` | This lists the sources Alexa says report the device. Alexa may report `SKILL` for a linked skill that uses the maker's cloud, `AAA` for a device registered directly with Amazon, or `ALEXABRIDGE`. A device can have several sources. Home Assistant keeps the list on the entity but excludes it from history. |
+| `reported_unit` | This gives Alexa's own unit for a numeric sensor when Alexa does not declare the scale. |
+| `wwa_feature` | This describes the entity for other integrations. See [The `wwa_feature` attribute](#the-wwa_feature-attribute). |
+
+## Scenes
+
+Alexa lists the third-party scenes that a linked skill provides. Routines do not appear in this
+list. You can choose scenes in the last step of setup or in [Options](#options). Scenes also start
+unticked on installations that existed before the integration supported them.
+
+The integration reads the list from Alexa only when you open it. The buttons work without it. If
+you rename a scene in Alexa, its button keeps the old name until you open the list in Options and
+submit it.
+
+Each scene you select becomes a `button` on a single device card named **Scenes**. You can press
+the button or use it in an automation to ask Alexa to run the scene. The button has no on/off
+state.
+
+If you press a button while the integration cannot reach Alexa, Home Assistant shows "This Alexa
+scene is unavailable". If Alexa refuses the request, the message is "Alexa scene activation
+failed". When Amazon accepts a request, its reply does not say whether
+the device acted.
+
+## Options
+
+Open **Settings**, then **Devices & services**, then **Works with Alexa**, and select the gear.
+
+The gear opens the same page as the last step of setup. Each row shows your current choice, and each
+page saves and closes when you submit it.
+
+- Select **Devices** to see the account's devices with your current choices ticked. The row says
+  **All** for an older installation that never stored a choice. It uses every supported device.
+- Select **Scenes** to see your scenes in the same way. A scene that no longer exists in Alexa does
+  not appear, and its button goes when you submit the list.
+- Select **Polling interval** to change only how often the integration asks Alexa for device
+  states. The default is 2 minutes and the minimum is 1 minute.
+- Select **Amazon sign-in** to replace your sign-in. See
+  [Replacing a sign-in](#replacing-a-sign-in).
+
+Unticking a device or scene removes its entities from Home Assistant. If a list cannot be read, the
+page says so and your saved choices are kept.
+
+If you change a setting and save it, Home Assistant reloads the integration without asking you
+to sign in again.
+
+### Commands and polling
+
+The integration does not listen for live updates from Alexa. It asks for device states on a timer.
+These regular checks are called *polling*. Each poll sends one query, only for the devices you
+chose. If you chose no devices, the integration does not poll. The default interval is 2 minutes
+and the minimum is 1 minute. If you change something on the device or in the maker's app, Home
+Assistant shows the change at the next poll after Alexa receives it.
+
+A poll reads only values. The integration reads names, models, options, ranges, supported
+operations and who reports a device once, when Home Assistant starts or the integration reloads.
+If one of these changes in Alexa, reload the integration. Reload it too if a device you chose was
+missing from that first read.
+
+At the Alexa team's request, polls and commands identify Works with Alexa to Amazon.
+
+When you use a switch, dropdown, number, thermostat setting or lock in Home Assistant, the
+control shows the requested value before the integration sends the command. The integration asks
+Alexa for the state about 5 seconds after a command, and commands sent close together share that
+read. A matching value confirms the change. If the value is still not confirmed after 15 seconds,
+the integration asks once more.
+
+If an automation calls `homeassistant.update_entity`, the new state also arrives about 5 seconds
+later. Add a short wait before the automation reads it.
+
+If the command fails, the control rolls back the change without overwriting a newer request.
+If Alexa has not confirmed the value after 30 seconds, the control goes back to what Alexa
+reports, whatever polling interval you set. Sensors always show the value Alexa reported.
+
+If a poll fails, the integration tries again after a minute. If that fails too, it returns to the
+usual interval. If Amazon says "too many requests" twice in a row, the integration waits 5 minutes
+between tries, or your interval if that is longer, until Amazon answers again. Entities are
+unavailable in the meantime.
+
+## Whole devices with Kitbash
+
+This integration stops at raw entities on purpose. If you want a fan to appear as one tile in Apple
+Home, [Kitbash](https://github.com/frozenmartini/kitbash) can assemble its raw power switch, speed
+dropdown and oscillation switch into a fan with those controls. Kitbash is a companion integration.
+It reads the entities through Home Assistant without calling Alexa.
+
+Works with Alexa also runs on its own. You can use Home Assistant's template entities to build
+on the raw entities yourself, or use them in your own automations.
+
+## Troubleshooting
+
+**Amazon shows "SORRY, we couldn't find that page" after I sign in.**  
+Your sign-in worked. Copy the page's full address and paste it into Home Assistant as described
+in [Setup](#setup).
+
+**Home Assistant does not accept the address I pasted.**  
+Check that you copied the full `https://` address of the final `/ap/maplanding` page, including
+its code, and that it belongs to the Amazon Alexa server you picked. If Amazon rejected the sign-in
+itself, tick **Start a new sign-in** to get a fresh link and sign in again.
+
+**"Could not reach Amazon. Check your connection, paste the same address again and submit. Start a new sign-in only if Amazon then rejects it."**  
+Home Assistant could not reach Amazon when you submitted the address. Your sign-in on Amazon may
+still be good, so try the same address first.
+
+**"A sign-in for this Amazon account is already open. Finish or cancel it first."**  
+Another sign-in form is open for the same account. Finish or close that form.
+
+**"This Amazon account is already set up."**  
+Your account already has an entry. To sign in again, select the gear, then **Amazon sign-in**.
+
+**"That sign-in was for a different Amazon account."**  
+Sign in with the Amazon account you used to set up this entry.
+
+**Home Assistant asks me to sign in again.**  
+Amazon rejected the stored sign-in. Follow [Replacing a sign-in](#replacing-a-sign-in) to
+complete reauthentication and keep your device and scene choices.
+
+**A device is missing from the list.**  
+Check whether Alexa reports a supported feature for it. See
+[Which devices are offered](#which-devices-are-offered).
+
+**"The integration inventory is unavailable. Load or reload the integration, then try again."**  
+The integration must be loaded before Options can list devices. Reload it and open Options
+again. Your saved choices are kept.
+
+**A number reads 0, or a dropdown reads unknown, while the device is off.**  
+Some devices report `0` to Alexa while off. See
+[Values are shown as Alexa reports them](#values-are-shown-as-alexa-reports-them).
+
+**A change made at the device shows up late.**  
+Home Assistant picks up the change by polling Alexa. You can shorten the polling interval in
+[Options](#options), down to 1 minute.
+
+**A device I unplugged still shows its last state.**  
+Alexa is still reporting that state. The `reachable` attribute shows Alexa's own connectivity flag,
+which does not prove that the device is live.
+
+**A scene button did nothing.**  
+Check whether the scene runs when you ask Alexa, for example "Alexa, turn on <scene name>".
+Pressing the button asks Alexa to run the same scene. Amazon's reply does not say whether the
+device acted.
+
+## Known limitations
+
+- Commands and updates depend on Amazon's cloud. There is no local connection to the device.
+  Amazon can change or block the unofficial API without notice.
+- The integration shows what Alexa reports. The maker decides what a device reports while it is
+  off, unplugged or unreachable. Changes you make outside Home Assistant appear at the next poll
+  after Alexa receives them.
+- The integration creates no assembled `fan`, `climate`, `cover` or `vacuum` entities. See
+  [Whole devices with Kitbash](#whole-devices-with-kitbash).
+- A feature whose protocol the integration does not support is left out until support is added.
+  A command name alone cannot identify a supported control.
+- Outside amazon.com, sign-in has been verified live only on amazon.it. See
+  [What is verified](#what-is-verified).
 
 ## For developers
 
 ### How features are matched
 
-`features.py` is the one place that decides what the device list offers and which entities the
-platforms create. Read-only sensors follow the same rule, in the same file. Neither manufacturer
-nor accessory category restricts it, except that scene triggers yield nothing. The rules:
+`features.py` defines the rules that the device list, entity platforms and tests all use,
+including the rules for read-only sensors. Change a rule in that file so that every caller uses
+the same definition.
 
-- `power`/`toggle` with on and off commands → switch.
-- `mode` with `setMode` and advertised options → select, preserving Alexa's labels.
-- `range` with `setRangeValue` and bounds → number, preserving bounds and step.
-- `brightness`, `colorTemperature`, `percentage`, `powerLevel` with their set command → number,
-  with Alexa's fixed bounds.
-- `color` with `setColor` → a number each for hue, saturation and brightness.
-- Thermostat setpoints/modes → numbers/selects when their setters are advertised.
-- `lock` with lock/unlock commands → lock.
-- Read-only motion → binary sensor; other read-only values and action status → sensors.
+The integration matches each feature against the commands, options, bounds or values that Alexa
+reports for it.
 
-Anthem and Anthem Plus expose their advertised power controls as switches even though Alexa
-categorizes them as OTHER. Unknown protocols are omitted until implemented; an operation name
-alone is insufficient to import an unsupported control. All entities still require selection
-through the device list.
+- A `power` or `toggle` feature becomes a switch if it has both on and off commands.
+- A `mode` feature becomes a dropdown if it has `setMode` and advertises options. The dropdown
+  preserves Alexa's labels.
+- A `range` feature becomes a number if it has `setRangeValue` and declares bounds. The number
+  preserves the bounds and step.
+- A `brightness`, `colorTemperature`, `percentage` or `powerLevel` feature becomes a number
+  if it has its set command. The number uses Alexa's fixed bounds.
+- A `color` feature with `setColor` produces a separate number for hue, saturation and brightness.
+- A `thermostat` feature with `setTargetSetpoint` produces a number for each target, lower or
+  upper setpoint the device reports. If the feature has `setThermostatMode` and lists supported
+  modes, it produces the Thermostat Mode dropdown.
+- A `lock` feature becomes a lock if it supports the lock and unlock commands.
+- Read-only motion becomes a binary sensor. Other read-only values and action status become
+  sensors. A read-only feature without a reported value produces no entity. Neither
+  `connectivity` nor endpoint health produces a sensor. The `reachable` attribute carries
+  reachability.
 
-Change the rules in `features.py` and not at a call site: the platforms, the device list and the
-tests all read them.
+[Which devices are offered](#which-devices-are-offered) explains how these rules affect the
+device list.
 
 ### The `wwa_feature` attribute
 
-Device entities expose a namespaced `wwa_feature` dictionary in their Home Assistant state
-attributes. Kitbash and other consumers can discover these entities through Home Assistant's
-entity and device registries and state metadata. The integrations remain independent: Kitbash
-does not need to import Works with Alexa or call Alexa. This metadata is optional for consumers;
-ignore unfamiliar fields and do not assume older installations or other integrations provide it.
-Scene buttons are separate account automations and do not carry it.
+Each device entity exposes a dictionary named `wwa_feature` in its Home Assistant state
+attributes. Kitbash and other integrations can find these entities through Home Assistant's
+entity and device registries and read their state metadata. Kitbash can do this without
+importing Works with Alexa or calling Alexa.
+
+Treat the metadata as optional. Older installations and other integrations may omit it, and
+consumers should ignore unfamiliar fields. Scene buttons represent separate account automations
+and do not carry the dictionary.
 
 | Field | Meaning |
 |---|---|
-| `key` | Existing stable Alexa feature key, such as `power`, `mode/1`, or `range/Fan.Speed` |
-| `type` | Original feature name/type, such as `power`, `range`, `mode`, `toggle`, `thermostat`, or `temperatureSensor` |
-| `instance` | Original instance (including numeric values), or `null` |
-| `label` | Alexa's feature label, with the existing readable fallback when absent; unaffected by HA entity renaming |
-| `operations` | Advertised operation names, as a sorted list; these may include operations the entity does not implement |
-| `writable` | Whether this specific entity supports writing with its advertised commands; always `false` for sensors and binary sensors, including action-status sensors |
-| `ordered` | `true` for explicitly ORDERED mode features, `false` for explicitly UNORDERED ones; `null` when unknown or not a mode feature |
-| `property` | Thermostat child property (`targetSetpoint`, `lowerSetpoint`, `upperSetpoint`, or `thermostatMode`), or colour component (`hue`, `saturation`, `brightness`); `null` otherwise |
-| `role` | Optional semantic hint, published only when supported by the capability, original label, or semantic instance; omitted when uncertain or conflicting |
+| `key` | This is the existing stable Alexa feature key, such as `power`, `mode/1` or `range/Fan.Speed`. |
+| `type` | This is the original feature name, such as `power`, `range`, `mode`, `toggle`, `thermostat` or `temperatureSensor`. |
+| `instance` | This holds the original instance, which can be numeric, or `null` if there is none. |
+| `label` | This gives Alexa's feature label or the existing readable fallback when Alexa supplies no label. Renaming the entity in Home Assistant leaves this field unchanged. |
+| `operations` | This sorted list contains the operation names Alexa advertises. It can include operations the entity does not implement. |
+| `writable` | This tells you whether the individual entity supports writes with its advertised commands. It is always `false` for sensors and binary sensors, including action-status sensors. |
+| `ordered` | This is `true` for an explicitly ORDERED mode and `false` for an explicitly UNORDERED mode. It is `null` if the order is unknown or the feature is not a mode. |
+| `property` | This identifies a thermostat setting (`targetSetpoint`, `lowerSetpoint`, `upperSetpoint` or `thermostatMode`) or a colour component (`hue`, `saturation` or `brightness`). Otherwise it is `null`. |
+| `role` | This optional hint describes what the entity does. The integration includes it only when the capability, original label or meaning of the instance supports it. It omits the field when the evidence is uncertain or conflicting. |
 
-For example, an oscillation-angle number can publish:
+For example, a number that controls oscillation angle can publish the following dictionary.
 
 ```json
 {
@@ -468,49 +467,80 @@ For example, an oscillation-angle number can publish:
 }
 ```
 
-Hints include `power`, `brightness`, `color_temperature`, `hue`, `saturation`, `speed`,
+Role hints include `power`, `brightness`, `color_temperature`, `hue`, `saturation`, `speed`,
 `oscillate`, `oscillation_angle`, `direction`, `mode`, `temperature`, `setpoint`, `heating`,
-`cooling`, `lock`, `contact`, `motion`, `light`, and `cover`. A colour's brightness (0–1) carries
-no role, so it is never taken for the `brightness` feature (0–100). Manufacturer, model, device
-name/category, numeric instances and select option labels do not determine roles. An ordered mode
-alone does not establish speed, and an unordered mode is not a speed scale. A range measuring
-oscillation angle is distinct from an oscillation on/off toggle.
+`cooling`, `lock`, `contact`, `motion`, `light` and `cover`. A colour's brightness component
+(0–1) has no role, so consumers do not mistake it for the `brightness` feature (0–100).
 
-Thermostat children share their parent's feature `key` and `label`, with `property`
-distinguishing them. The target setpoint carries `role: "setpoint"`, the lower setpoint
-`role: "heating"` and the upper setpoint `role: "cooling"`; the Thermostat Mode select carries
-`role: "mode"`. Temperature sensors are separate `temperatureSensor` features, not thermostat
-children, and carry `role: "temperature"`. A whole read-only thermostat feature has no assumed
-temperature role. Consumers should identify an entity through the HA registry and use `property`
-to distinguish thermostat children, rather than treating the feature key alone as an entity
-identifier.
+The manufacturer, model, device name, device category, numeric instance and dropdown option labels
+do not determine roles. An ordered mode alone does not establish speed, and an unordered mode is
+not a speed scale. A range that sets the angle of oscillation is distinct from a toggle that
+turns oscillation on or off.
 
-The dictionary merges with existing attributes such as `reachable`, `alexa_value`,
-`alexa_reporters` and `reported_unit`. It contains no credentials or raw account payloads. It
-does not change entity unique IDs, device grouping, select labels, numeric bounds, units, or
-commands. If an endpoint disappears, its entities become unavailable, and Home Assistant leaves
-out an unavailable entity's extra state attributes, so `wwa_feature` and the other attributes are
-absent from state until the endpoint returns. Check availability before writing.
+Thermostat entities share their parent feature's `key` and `label`. Identify each entity through
+the Home Assistant registry and use `property` to distinguish settings that share the same key.
+The target setpoint carries `role: "setpoint"`, the lower setpoint carries `role: "heating"` and
+the upper setpoint carries `role: "cooling"`. The Thermostat Mode dropdown carries `role: "mode"`.
+
+Temperature sensors come from separate `temperatureSensor` features and carry
+`role: "temperature"`. The integration does not assume a temperature role for a whole read-only
+thermostat feature.
+
+The dictionary appears alongside existing attributes such as `reachable`, `alexa_value`,
+`alexa_reporters` and `reported_unit`. It contains no credentials or raw account data from
+Amazon. Adding it leaves entity unique IDs, device grouping, dropdown labels, numeric bounds,
+units and commands unchanged.
+
+If an endpoint disappears, its entities become unavailable. Home Assistant omits extra state
+attributes for unavailable entities, so `wwa_feature` and the other attributes disappear from
+state until the endpoint returns. Check availability before writing to an entity.
+
+### Renewal
+
+When a session renews its credentials, the new credentials belong to that session. If you have
+already replaced a sign-in, a late response from the older session cannot overwrite it.
+
+If scheduled renewal runs into a recoverable cookie or CSRF error, the integration tries again
+after 60 seconds. It doubles the wait after each further failure, up to one hour. During
+scheduled renewal, it asks you to sign in again only if Amazon confirms that it has rejected
+the underlying credential.
 
 ### Development logs
 
-Development installs can write JSONL logs when their private `.dev-install` marker specifies
-`evidence_log_dir`, relative to HA's configuration directory. `works_with_alexa.jsonl` covers all
-integration modules, API request timing, scene acknowledgements, failures, polling and option
-changes, rotating at 5 MB with five backups. `auth.jsonl` records sign-in, refresh and
-reauthentication events and is kept whole, without rotation. Network requests and their
-acknowledgements share request IDs. Credentials, headers and raw response bodies are excluded;
-the authentication log keeps redacted summaries of Amazon's responses and one-way fingerprints of
-tokens, never the tokens. Normal installations without this marker keep Home Assistant's standard
-logging behavior.
+A development installation can write JSONL logs when its private `.dev-install` marker specifies
+`evidence_log_dir`. The directory is relative to Home Assistant's configuration directory.
+Installations without this marker use Home Assistant's standard logging.
+
+- `works_with_alexa.jsonl` covers all integration modules. It records API request timing, scene
+  acknowledgements, failures, polling and option changes. It rotates at 5 MB and keeps five
+  backups.
+- `auth.jsonl` records sign-in, refresh and reauthentication events. This log is kept in full
+  without rotation.
+
+Network requests and their acknowledgements share a request ID. The logs exclude credentials,
+headers and raw response bodies. The authentication log keeps redacted summaries of Amazon's
+responses and one-way fingerprints of tokens. It never records the tokens themselves.
 
 ### Code and tests
 
-Pure logic (parsing, classification, protocol handling, registration) carries no Home Assistant
-imports.
+The code that handles parsing, classification, protocols and registration has no Home Assistant
+imports. The test suite runs against fixtures captured from a live account. It is maintained
+alongside the repository. The integration does not include the suite.
 
-The test suite is maintained alongside this repository rather than inside it, and runs against
-fixtures captured from a live account. It is not distributed with the integration.
+### What is verified
+
+| Operation | What was verified |
+|---|---|
+| Device discovery and feature classification | Live read-only queries verified device discovery and feature classification. |
+| Browser sign-in, phone verification and token refresh | Live tests used separate experimental storage to verify direct browser sign-in, two-factor authentication by phone and token refresh. Outside amazon.com, the sign-in link (`/ap/signin` with the marketplace handle) was verified live only on amazon.it. |
+| Scene activation | A button asks Alexa to run a scene just as a voice request does, so a scene Alexa runs by voice should also run from its button. In a live test, pressing a shade's scene button physically moved the shade. Amazon's reply did not report whether it moved. |
+| Scene buttons, options and development logs | Live tests verified scene buttons, adding, editing and removing devices and scenes, and scene acknowledgements in the development logs. |
+| Feature mapping, pending commands and expiry | Live tests verified feature mapping and confirmation of pending values after Home Assistant Core restarts. Automated tests verified how the integration handles failures when commands overlap. |
+| Fan controls | Live tests verified power on and off, speed as a mode, direction, toggles and range numbers. |
+| Thermostat setpoints and mode | In a live test from Home Assistant, the next poll confirmed the mode and the lower and upper setpoints on a thermostat. In AUTO, setting the target moved both lower and upper setpoints on the device. Alexa does not report the target back. |
+| Lock and unlock | In a live test from Home Assistant, a smart lock accepted both commands, the door actuated, and the next poll confirmed the state. |
+| Robot vacuum | Live tests verified the power switch and the sensors for cleaning and dock status. The integration reads Alexa's cleaning actions as status and does not send them as commands. |
+| Shower system listed as Other in Alexa | A live test verified that every entity came from the features the shower system reported. |
 
 ## Acknowledgements
 
@@ -526,8 +556,7 @@ the sign-in itself.
 The source code is licensed under the [MIT License](../LICENSE).
 
 The repository-root README and everything in `custom_components/works_with_alexa/brand/`,
-`custom_components/works_with_alexa/protected_assets/` and `protected-assets/` are not licensed under the MIT License; see
-[NOTICE.md](../NOTICE.md) for what they may be used for.
+`custom_components/works_with_alexa/protected_assets/` and `protected-assets/` are not licensed under the MIT License; see [NOTICE.md](../NOTICE.md) for what they may be used for.
 
 Amazon, Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. This project is not
 affiliated with, authorised by, or endorsed by Amazon, and is not a supported product.

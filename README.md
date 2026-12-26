@@ -7,17 +7,17 @@ See NOTICE.md for permitted uses.
 <center>
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/custom_components/works_with_alexa/brand/icon.png" alt="Works with Alexa icon" width="150" height="150">
+<img src="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/custom_components/works_with_alexa/brand/icon.png" alt="Works with Alexa integration for Home Assistant: icon" width="150" height="150">
 </p>
 
 <h1 align="center">Works with Alexa</h1>
 
 <p align="center">
-  Bring the devices that only work with <b>Alexa</b> into <b>Home Assistant</b>.
+  Works with <b>Alexa</b>? Now it works with <b>Home Assistant</b>.
 </p>
 
 <p align="center">
-  <a href="https://analytics.home-assistant.io/"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json&query=%24.works_with_alexa.total&label=installs&logo=home-assistant&color=41BDF5" alt="Installs"></a>
+  <a href="https://github.com/frozenmartini/works-with-alexa/releases/latest"><img src="https://img.shields.io/github/downloads/frozenmartini/works-with-alexa/latest/total?label=installs&logo=home-assistant&color=41BDF5" alt="Installs"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.3%2B-41BDF5" alt="Home Assistant 2026.3 or later">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT">
 </p>
@@ -28,76 +28,52 @@ See NOTICE.md for permitted uses.
 
 </center>
 
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/entities-dark.png"><img src="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/entities-light.png" width="440" alt="A tower fan that only works with Alexa, as Home Assistant shows it. Five entities, one for each feature Alexa reports: Power, from power, is a switch. Fan Speed, from mode, is a dropdown set to High. Oscillate, from toggle, is a switch. Oscillation Angle, from range, is a number at 90. Temperature Sensor, from temperatureSensor, is a sensor reading 72 °F."></picture>
-</p>
+<center><div align="center">
+<picture><source media="(min-width:626px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/showcase-stack-wide-dark.svg"><source media="(min-width:626px)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/showcase-stack-wide-light.svg"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/showcase-stack-dark.svg"><img src="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/showcase-stack-light.svg" alt="The Alexa app beside Home Assistant, one device at a time: a fan, a colour light, a thermostat and a list of scenes. Each control in the Alexa app has its own entity in Home Assistant, on the same line, and a change shows on both sides at once. The fan's power, fan speed, direction, auto and set temperature; the light's power, brightness, colour and colour temperature; the thermostat's setpoints and mode; and each Alexa scene as a button."></picture>
+</div></center>
 
-## What it is
+<br>
 
-Some smart devices have no Home Assistant integration. Their maker supports Alexa and little
-else, so the Alexa app is the only place they show up.
+## From Alexa to raw entities
 
-Works with Alexa signs in to your Amazon account the way the Alexa app does, and brings those
-devices into Home Assistant. From there they work in dashboards, automations and scripts like
-everything else in your home.
+Bring your Alexa smart home devices into Home Assistant as raw entities, one per feature. Power becomes a `switch` and a mode becomes a `select`. Brightness, color and set temperature become `number` entities.
 
-## Who it's for
+You choose which devices to import, and which scenes from linked Alexa skills.
 
-- You own a device that works in the Alexa app but has no Home Assistant integration: a fan, a
-  set of shades, a lock, a thermostat, a robot vacuum.
-- You want that device in automations with the rest of your home, not only in Alexa routines.
-- You want it in Apple Home too. The companion integration
-  [Kitbash](https://github.com/frozenmartini/kitbash) takes it there.
+<center><div align="center">
+<picture><source media="(min-width:626px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/supported-wide-dark.svg"><source media="(min-width:626px)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/supported-wide-light.svg"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/supported-dark.svg"><img src="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/supported-light.svg" alt="Supported: your Alexa smart home devices, such as a fan, a smart plug, a thermostat, a smart lock and a light bulb. Not supported: Amazon Echo devices, such as Echo smart speakers and Echo displays."></picture>
+</div></center>
 
-It is not for playing music or making announcements on Echo speakers, and it does not expose Home
-Assistant devices to Alexa. A device that already has its own Home Assistant integration is
-better served by that one.
+<br>
 
-## What you get
+## Updates come through Amazon’s cloud
 
-**One entity for each thing a device can do**<br>
-Power is a switch, a mode is a dropdown, a level is a number, a lock is a lock and a reading is a
-sensor. Each is named as Alexa names it, with Alexa's own options and limits.<br>
-<a href="https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#entities">Every entity, with what it does →</a>
+Amazon can change or block its unofficial Alexa API at any time. Home Assistant checks the cloud every 2 minutes by default and shows what Alexa reports. There is no local control.
 
-**You pick what comes in**<br>
-Setup lists the devices on your Amazon account. Tick the ones you want, and change your mind
-later without signing in again.<br>
-<a href="https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#options">Adding and removing devices →</a>
+<br>
 
-**Alexa scenes as buttons**<br>
-Each scene you tick becomes a button in Home Assistant. Press it, or call it from an automation,
-and Alexa runs the scene.<br>
-<a href="https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#scenes">Scenes, in detail →</a>
+## Craft the device however you like
 
-**Controls that respond at once**<br>
-A switch or a slider shows its new value the moment you touch it. The next check with Alexa
-confirms it, and a failed command rolls back.<br>
-<a href="https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#commands-and-polling">Commands and polling →</a>
+Works with Alexa does not assemble a `fan`, `climate` or `cover` entity. You can build one from the raw entities with Home Assistant’s template entities, or use Kitbash to build the device for Apple HomeKit.
 
-**Sign-in that stays on Amazon**<br>
-You sign in on Amazon's own page, in your own browser. Home Assistant never sees your password,
-and stores neither your password nor your email address.<br>
-<a href="https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#sign-in-and-what-is-stored">What is stored →</a>
+<br>
 
-**Nothing else to install**<br>
-No add-on and no extra Python packages. It needs only Home Assistant.
+## Build Apple HomeKit devices with Kitbash
 
-## Build whole devices with Kitbash
+<center><div align="center">
+<picture><source media="(min-width:626px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/frozenmartini/kitbash/main/protected-assets/cards-wide-dark.svg"><source media="(min-width:626px)" srcset="https://raw.githubusercontent.com/frozenmartini/kitbash/main/protected-assets/cards-wide-light.svg"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/frozenmartini/kitbash/main/protected-assets/cards-dark.svg"><img src="https://raw.githubusercontent.com/frozenmartini/kitbash/main/protected-assets/cards-light.svg" alt="Three devices built from Home Assistant entities with Kitbash, shown in Apple’s Home app (HomeKit) one at a time: a ceiling fan with its light, a thermostat with a switch and a fan, and a power strip with a button per outlet."></picture>
+</div></center>
 
-Works with Alexa stops at raw entities, on purpose. A fan arrives as a power switch, a speed
-dropdown and an oscillate switch.
+Kitbash is a companion integration for Apple HomeKit. It combines a device’s raw entities into one tile in the Home app.
 
-[Kitbash](https://github.com/frozenmartini/kitbash) is the companion integration that assembles
-them into one device for Apple Home: one fan tile, with its speed and oscillation. You can use
-Works with Alexa without it.
+[Kitbash on GitHub →](https://github.com/frozenmartini/kitbash)<br>
+[Kitbash in the Marketplace →](https://my.home-assistant.io/redirect/marketplace_repository/?owner=frozenmartini&repository=kitbash&category=integration)
 
-<a href="https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#whole-devices-with-kitbash">How the two fit together →</a>
+<br>
 
-## Install
+## Install in three steps
 
-On Home Assistant 2026.11 or newer, install from the Marketplace. On an older version, use HACS,
-which is covered in the details below.
+On Home Assistant 2026.11 or newer, use the Marketplace.
 
 <p><a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=frozenmartini&amp;repository=works-with-alexa&amp;category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open this repository in the Marketplace on your Home Assistant"></a></p>
 
@@ -106,82 +82,43 @@ which is covered in the details below.
 2. Select **Install**.
 3. Restart Home Assistant.
 
-<details><summary><ins>Details</ins></summary>
+<center><div align="center">
+<picture><source media="(min-width:626px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/password-wide-dark.svg"><source media="(min-width:626px)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/password-wide-light.svg"><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/password-dark.svg"><img src="https://raw.githubusercontent.com/frozenmartini/works-with-alexa/main/protected-assets/readme/password-light.svg" alt="Works with Alexa never stores your Amazon email or password. You sign in on Amazon’s own page. Works with Alexa exchanges the one-time sign-in code for a token from Amazon, and uses that token to stay signed in."></picture>
+</div></center>
 
-<h4>If it does not appear in the Marketplace</h4>
+<br>
 
-<p>Open the ⋮ menu and choose <b>Custom repositories</b>. Paste <code>https://github.com/frozenmartini/works-with-alexa</code> and choose the type <b>Integration</b>. Adding a repository asks you to connect GitHub first.</p>
+<details><summary><b>More about installing and signing in</b></summary>
 
-<h4>HACS, for Home Assistant before 2026.11</h4>
+### If the Marketplace search does not find the integration
 
-<p>Open HACS, search for <b>Works with Alexa</b>, download it and restart Home Assistant. If it does not appear, open the ⋮ menu in HACS, choose <b>Custom repositories</b>, and add this repository with the type <b>Integration</b>.</p>
+<p>Open the ⋮ menu and choose <b>Custom repositories</b>. Select <b>Add from link</b>, paste <code>https://github.com/frozenmartini/works-with-alexa</code> into <b>GitHub link</b> and select <b>Add</b>. You can do this without a GitHub account.</p>
 
-<h4>Manual install</h4>
+For HACS or manual installation, see [Install →](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#install).
 
-<p>Copy <code>custom_components/works_with_alexa/</code> into <code>&lt;config&gt;/custom_components/</code> and restart Home Assistant.</p>
+### Sign in and choose your devices and scenes
 
-<h4>Requirements</h4>
+Open **Settings**, then **Devices & services**. Select **Add integration** and search for **Works with Alexa**.
 
-<p>Home Assistant <b>2026.3.0</b> or newer, an Amazon account with the devices already set up in the Alexa app, and internet access.</p>
+1. Pick your Amazon Alexa server.
+2. Sign in on Amazon’s own page and keep Home Assistant open. Afterwards, **expect a “page not found” or a blank page.** That is normal. Copy the full address from the address bar and paste it into Home Assistant. Keep it private, because it contains your sign-in code.
+3. Pick your devices and scenes, then select **Finish**.
 
-<p><a href="https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#install">Full details in the user guide →</a></p>
-
-</details>
-
-## Setup
-
-Setup is one sign-in on Amazon, then a list of your devices to tick.
-
-1. Open **Settings**, then **Devices & services**. Select **Add integration** and search for
-   **Works with Alexa**.
-2. Pick your Amazon Alexa server, open Amazon's own sign-in page and sign in there.
-3. Copy the address of the page Amazon lands on, and paste it into Home Assistant.
-4. Open **Devices** and tick the ones you want. Open **Scenes** if you want any. Then select
-   **Finish**.
-
-<details><summary><ins>Details</ins></summary>
-
-<h4>The page Amazon lands on</h4>
-
-<p>After sign-in, Amazon shows a page that says <b>"SORRY, we couldn't find that page"</b>, with a dog. <b>That is correct, not an error: sign-in worked.</b> The page's address carries the code Home Assistant needs. Tap or click the address bar to show the full address, copy all of it, and paste it into Home Assistant. Some browsers show a blank page instead; that is correct too.</p>
-
-<h4>If Amazon rejects the address</h4>
-
-<p>Tick <b>Start a new sign-in</b> to get a fresh link.</p>
-
-<h4>Changing things later</h4>
-
-<p>Open the integration's options (the gear) to add or remove devices and scenes, change the polling interval, or replace the sign-in.</p>
-
-<p><a href="https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#setup">Full details in the user guide →</a></p>
+[Setup →](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#setup)
 
 </details>
 
-## Good to know
+<br>
 
-These are the limits to know before you rely on this integration.
+## Full guide
 
-- It uses Amazon's unofficial Alexa API, the one the Alexa app uses. Amazon can change or block
-  it at any time.
-- Everything goes through Amazon's cloud. There is no local control.
-- State is checked on a timer, every 2 minutes unless you change it. The integration does not
-  listen for live updates.
-- It shows what Alexa reports, as Alexa reports it. Some devices report `0` for every setting
-  while they are off.
-- It makes one entity per feature. There are no `fan`, `climate` or `cover` entities here.
-  Assembling whole devices is Kitbash's job.
+[Read the user guide →](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md)
 
-<a href="https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#known-limitations">Full details in the user guide →</a>
+[Setup →](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#setup) · [Entities →](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#entities) · [Scenes →](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#scenes) · [Options →](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#options) · [Troubleshooting →](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#troubleshooting) · [Known limitations →](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md#known-limitations)
 
-## Documentation
+[Release notes](https://github.com/frozenmartini/works-with-alexa/releases) · [Issues](https://github.com/frozenmartini/works-with-alexa/issues)
 
-- [The user guide](https://github.com/frozenmartini/works-with-alexa/blob/main/docs/user_guide.md)
-  covers every entity and attribute, scenes, options, sign-in, troubleshooting, and the
-  `wwa_feature` attribute other integrations can read.
-- [Release notes](https://github.com/frozenmartini/works-with-alexa/releases) list what changed
-  in each version.
-- [Issues](https://github.com/frozenmartini/works-with-alexa/issues) is the place to report a
-  problem or a device that does not import.
+<br>
 
 ## Acknowledgements
 
@@ -192,11 +129,13 @@ Its way of signing in, on Amazon's own page and then pasting back the address Am
 on, is the sign-in this integration uses. works_with_alexa doesn't depend on either library;
 it implements the sign-in itself.
 
+<br>
+
 ## License and trademarks
 
 - The source code is licensed under the [MIT License](https://github.com/frozenmartini/works-with-alexa/blob/main/LICENSE).
-- This README and everything in [`/brand/`](https://github.com/frozenmartini/works-with-alexa/tree/main/custom_components/works_with_alexa/brand),
-  [`/protected_assets/`](https://github.com/frozenmartini/works-with-alexa/tree/main/custom_components/works_with_alexa/protected_assets)
+- This README and everything in [`brand/`](https://github.com/frozenmartini/works-with-alexa/tree/main/custom_components/works_with_alexa/brand),
+  [`protected_assets/`](https://github.com/frozenmartini/works-with-alexa/tree/main/custom_components/works_with_alexa/protected_assets)
   and [`protected-assets/`](https://github.com/frozenmartini/works-with-alexa/tree/main/protected-assets) are not licensed
   under the MIT License. The original project materials among them are Copyright © 2026 frozenmartini. They may be
   displayed and copied as needed to use, install, develop and contribute to this project, but may not be reused as
