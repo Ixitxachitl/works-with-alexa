@@ -13,19 +13,15 @@ it. That write was verified from Home Assistant on an ecobee on 2026-10-21.
 
 from __future__ import annotations
 
-import logging
-
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import WorksWithAlexaConfigEntry
 from .coordinator import WorksWithAlexaCoordinator
-from .entity import WorksWithAlexaEntity, selected_entities
+from .entity import WorksWithAlexaEntity, add_selected
 from .features import SET_THERMOSTAT_MODE, THERMOSTAT_MODE_PROPERTY
 from .models import Endpoint, Feature
-
-_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -33,31 +29,24 @@ async def async_setup_entry(
     entry: WorksWithAlexaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator = entry.runtime_data
-
-    entities: list[SelectEntity] = [
-        WorksWithAlexaThermostatMode(coordinator, endpoint, feature)
-        if prop
-        else WorksWithAlexaSelect(coordinator, endpoint, feature)
-        for endpoint, feature, prop in selected_entities(coordinator, "select")
-    ]
-
-    _LOGGER.debug("Adding %d selects", len(entities))
-    async_add_entities(entities)
+    add_selected(
+        entry, async_add_entities, "select", WorksWithAlexaSelect, WorksWithAlexaThermostatMode
+    )
 
 
 class WorksWithAlexaSelect(WorksWithAlexaEntity, SelectEntity):
     """One writable mode feature, presented with the device's own labels."""
 
-    _wwa_operations = frozenset({"setMode"})
+    _wwa_kind = "mode"
 
     def __init__(
         self,
         coordinator: WorksWithAlexaCoordinator,
         endpoint: Endpoint,
         feature: Feature,
+        prop: str | None = None,
     ) -> None:
-        super().__init__(coordinator, endpoint, feature)
+        super().__init__(coordinator, endpoint, feature, prop)
         # Labels are what the user picks; values are what the API accepts. Alexa
         # does not promise labels are unique, so keep the first of any duplicate
         # rather than letting a later one silently shadow it.
@@ -95,15 +84,16 @@ class WorksWithAlexaThermostatMode(WorksWithAlexaEntity, SelectEntity):
     confirmed by the next poll.
     """
 
-    _wwa_operations = frozenset({SET_THERMOSTAT_MODE})
+    _wwa_kind = "thermostat_mode"
 
     def __init__(
         self,
         coordinator: WorksWithAlexaCoordinator,
         endpoint: Endpoint,
         feature: Feature,
+        prop: str | None = THERMOSTAT_MODE_PROPERTY,
     ) -> None:
-        super().__init__(coordinator, endpoint, feature, THERMOSTAT_MODE_PROPERTY)
+        super().__init__(coordinator, endpoint, feature, prop)
         self._attr_options = list(feature.supported_modes)
 
     @property

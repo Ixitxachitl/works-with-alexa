@@ -41,7 +41,7 @@ class ApiConnectionError(WorksWithAlexaError):
 class ThrottledError(ApiConnectionError):
     """Amazon is rate-limiting us.
 
-    Signalled in the response *body*, not the status code, so a throttled reply
+    Signalled by an HTTP 429, or only in the response *body*: a throttled reply
     can arrive as a perfectly ordinary HTTP 200 (ref/00 §6).
     """
 
@@ -61,9 +61,10 @@ class SessionRetiredError(WorksWithAlexaError):
     """The session has been retired; it sends nothing further."""
 
 
-def raise_for_throttle(body: str) -> None:
-    """Detect throttling, which does not use HTTP 429."""
-    if any(marker in body for marker in THROTTLE_MARKERS):
+def raise_for_throttle(body: str, status: int | None = None) -> None:
+    """Detect throttling: an HTTP 429 whatever its body, or a marker in the body."""
+    text = body.lower()
+    if status == 429 or any(marker in text for marker in THROTTLE_MARKERS):
         raise ThrottledError("Amazon is rate-limiting this account")
 
 

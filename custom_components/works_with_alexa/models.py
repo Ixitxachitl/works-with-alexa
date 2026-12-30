@@ -58,7 +58,6 @@ _PRIMARY_PROPERTIES = {
     FEATURE_THERMOSTAT: ("targetSetpoint", "value", "thermostatModeValue"),
     FEATURE_TEMPERATURE_SENSOR: ("temperature", "value"),
     FEATURE_CONNECTIVITY: ("reachabilityStatusValue",),
-    # Filed by `Endpoint.set_battery`: the bulk poll leaves the battery out.
     FEATURE_ENDPOINT_HEALTH: ("batteryValue",),
     # Names below come from a schema introspection (2026-09-13), not a capture
     # write-up: `Lock.lockState`, `InventoryLevel.inventoryLevelValue`,
@@ -219,17 +218,22 @@ class Feature:
         The property carrying the value is named after the feature, so prefer the
         name this feature type is known to use before falling back to a scan.
         """
-        for prop in self._candidate_properties:
-            if prop in self.properties:
-                raw = self.properties[prop]
-                if prop in _NESTED_VALUES and isinstance(raw, dict):
-                    raw = raw.get(_NESTED_VALUES[prop])
-                return _unwrap(raw)
-        return None
+        prop, raw = self._primary
+        if prop in _NESTED_VALUES and isinstance(raw, dict):
+            raw = raw.get(_NESTED_VALUES[prop])
+        return _unwrap(raw)
 
     @property
     def _candidate_properties(self) -> tuple[str, ...]:
         return _PRIMARY_PROPERTIES.get(self.name, ()) + _PROPERTY_FALLBACK
+
+    @property
+    def _primary(self) -> tuple[str | None, Any]:
+        """The first candidate property this feature carries, and it as sent."""
+        for prop in self._candidate_properties:
+            if prop in self.properties:
+                return prop, self.properties[prop]
+        return None, None
 
     @property
     def scale(self) -> str | None:
@@ -250,10 +254,7 @@ class Feature:
         """The primary property before unwrapping, for callers that need its
         siblings -- an inventory level's ``type`` and ``unit`` sit next to its
         ``value``."""
-        for prop in self._candidate_properties:
-            if prop in self.properties:
-                return self.properties[prop]
-        return None
+        return self._primary[1]
 
     # --- named properties ---------------------------------------------------
     def property_value(self, name: str) -> Any:
@@ -270,6 +271,10 @@ class Feature:
     def property_scale(self, name: str) -> str | None:
         raw = self.properties.get(name)
         return raw.get("scale") if isinstance(raw, dict) else None
+
+    def scale_of(self, name: str) -> str:
+        """The scale one setpoint is in: its own, else the feature's, else Celsius."""
+        return (self.property_scale(name) or self.scale or "CELSIUS").upper()
 
     def color_component(self, component: str) -> float | None:
         """One of a colour's ``hue``, ``saturation`` and ``brightness``, or ``None``.
@@ -313,15 +318,6 @@ class Endpoint:
         """Look a feature up by name and instance."""
         return self.features.get(f"{name}/{instance}" if instance else name)
 
-    def set_battery(self, battery: dict[str, Any]) -> None:
-        """File a battery value, read separately, under ``endpointHealth``."""
-        health = self.features.get(FEATURE_ENDPOINT_HEALTH) or Feature(
-            FEATURE_ENDPOINT_HEALTH, None, frozenset()
-        )
-        self.features[health.key] = replace(
-            health, properties={**health.properties, "batteryValue": battery}
-        )
-
     def features_named(self, name: str) -> list[Feature]:
         """Every instance of a given feature type, e.g. all ``mode`` features."""
         return [f for f in self.features.values() if f.name == name]
@@ -359,7 +355,7 @@ class Endpoint:
             )
         if not isinstance(bounds, dict):
             return None
-        scale = (feature.property_scale(prop) or feature.scale or "CELSIUS").upper()
+        scale = feature.scale_of(prop)
         heating = _temperature_range(bounds.get("heating"), scale)
         cooling = _temperature_range(bounds.get("cooling"), scale)
         if heating is None or cooling is None:
@@ -401,19 +397,17 @@ def parse_endpoint(raw: dict[str, Any]) -> Endpoint | None:
     )
 
 
-def parse_batteries(items: list[Any]) -> dict[str, dict[str, Any]]:
-    """Endpoint id -> ``batteryValue`` from the battery query, where a level is given."""
-    batteries: dict[str, dict[str, Any]] = {}
-    for item in items:
-        if not isinstance(item, dict) or not item.get("id"):
-            continue
-        for raw in item.get("features") or []:
-            if not isinstance(raw, dict) or raw.get("name") != FEATURE_ENDPOINT_HEALTH:
-                continue
-            battery = _flatten_properties(raw.get("properties")).get("batteryValue")
-            if _get(battery, "levelPercentage") is not None:
-                batteries[item["id"]] = battery
-    return batteries
+def with_details(values: Endpoint, known: Endpoint) -> Endpoint:
+    """An endpoint read with its values alone, completed from an earlier full read.
+
+    It has exactly the features of ``values``: one that Amazon left out is
+    missing, as in a full read.
+    """
+    return replace(known, features={
+        key: replace(feature, operations=detail.operations, configuration=detail.configuration)
+        if (detail := known.features.get(key)) is not None else feature
+        for key, feature in values.features.items()
+    })
 
 
 def _reporters(raw: Any) -> tuple[str, ...]:

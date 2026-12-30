@@ -10,7 +10,6 @@ from these entities in kitbash.
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
@@ -18,9 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import WorksWithAlexaConfigEntry
-from .entity import WorksWithAlexaEntity, selected_entities
-
-_LOGGER = logging.getLogger(__name__)
+from .entity import WorksWithAlexaEntity, add_selected
 
 _SWITCH_STATES = {"ON": True, "OFF": False}
 
@@ -30,21 +27,13 @@ async def async_setup_entry(
     entry: WorksWithAlexaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator = entry.runtime_data
-
-    entities = [
-        WorksWithAlexaSwitch(coordinator, endpoint, feature)
-        for endpoint, feature, _ in selected_entities(coordinator, "switch")
-    ]
-
-    _LOGGER.debug("Adding %d switches", len(entities))
-    async_add_entities(entities)
+    add_selected(entry, async_add_entities, "switch", WorksWithAlexaSwitch)
 
 
 class WorksWithAlexaSwitch(WorksWithAlexaEntity, SwitchEntity):
     """One writable toggle feature, or an endpoint's power."""
 
-    _wwa_operations = frozenset({"turnOn", "turnOff"})
+    _wwa_kind = "switch"
 
     @property
     def is_on(self) -> bool | None:

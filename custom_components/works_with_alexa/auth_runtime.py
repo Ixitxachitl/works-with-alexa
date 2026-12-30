@@ -61,7 +61,6 @@ class AuthRuntime:
         self._hass = hass
         self._entry = entry
         self._snapshot: tuple[Any, ...] | None = _credentials(entry)
-        self._unsub_stop: Callable[[], None] | None = None
         self.session = new_session(
             hass,
             domain=entry.data[CONF_URL],
@@ -69,6 +68,11 @@ class AuthRuntime:
             mac_dms=entry.data.get(CONF_MAC_DMS),
             on_credentials=self.publish,
             entry_id=entry.entry_id,
+        )
+        # Release the session when Home Assistant stops (entries are not unloaded
+        # then). Last, so a session that failed to build leaves no listener behind.
+        self._unsub_stop: Callable[[], None] | None = hass.bus.async_listen_once(
+            EVENT_HOMEASSISTANT_STOP, self.on_stop
         )
 
     @callback
@@ -100,13 +104,6 @@ class AuthRuntime:
     def revoke(self) -> None:
         """Refuse every later write; idempotent."""
         self._snapshot = None
-
-    @callback
-    def listen_for_stop(self) -> None:
-        """Release the session when Home Assistant stops (entries are not unloaded then)."""
-        self._unsub_stop = self._hass.bus.async_listen_once(
-            EVENT_HOMEASSISTANT_STOP, self.on_stop
-        )
 
     @callback
     def cleanup(self) -> Coroutine[Any, Any, None]:

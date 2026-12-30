@@ -7,7 +7,8 @@ types Alexa defines that the poll does not name (``unread_types``), and Alexa's
 schema for the reported ones and for batteries, which is what adding one to
 ``queries.py`` needs: a guessed fragment fails the whole document.
 
-Values are never written, only whether one arrived. Names of devices, their
+``last_poll`` is "ok" or the error of the last poll. Values are never written, only
+whether one arrived. Names of devices, their
 ids and serial numbers, and everything in the config entry are left out.
 """
 
@@ -24,10 +25,10 @@ from .api import AmazonAlexaSession
 from .features import raw_entities
 from .models import Endpoint
 from .protocol import WorksWithAlexaError
-from .queries import BATTERIES_QUERY, ENDPOINTS_QUERY, schema_types_query
+from .queries import ENDPOINTS_QUERY, schema_types_query
 
 # The types the poll already reads.
-_KNOWN_TYPES = frozenset(re.findall(r"\.\.\. on (\w+)", ENDPOINTS_QUERY + BATTERIES_QUERY))
+_KNOWN_TYPES = frozenset(re.findall(r"\.\.\. on (\w+)", ENDPOINTS_QUERY))
 # What every feature property implements; its possible types are all there are.
 _PROPERTY_INTERFACE = "FeatureProperty"
 _BATTERY = re.compile("battery", re.IGNORECASE)
@@ -44,10 +45,12 @@ async def async_get_config_entry_diagnostics(
     """Describe the account's features without identifying its devices."""
     coordinator = entry.runtime_data
     session = coordinator.session
+    # Why the entities are unavailable, if they are: the last poll's own error.
+    last_poll = "ok" if coordinator.last_update_success else _describe(coordinator.last_exception)
     try:
         items = await session.async_get_raw_endpoints()
     except WorksWithAlexaError as err:
-        return {"error": _describe(err)}
+        return {"last_poll": last_poll, "error": _describe(err)}
 
     selected = set(coordinator.selected)
     devices = [
@@ -68,13 +71,14 @@ async def async_get_config_entry_diagnostics(
     schema = await _async_schema(session, reported)
     defined = (schema["types"].get(_PROPERTY_INTERFACE) or {}).get("possible_types", [])
     return {
+        "last_poll": last_poll,
         "unread_types": sorted(set(defined) - _KNOWN_TYPES),
         "devices": sorted(devices, key=lambda device: str(device["category"])),
         "schema": schema,
     }
 
 
-def _describe(err: WorksWithAlexaError) -> str:
+def _describe(err: BaseException | None) -> str:
     return f"{type(err).__name__}: {str(err)[:500]}"
 
 

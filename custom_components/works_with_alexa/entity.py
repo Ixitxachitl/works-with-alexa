@@ -14,10 +14,12 @@ from collections.abc import Callable
 from copy import deepcopy
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -25,7 +27,7 @@ from .const import DOMAIN
 from .coordinator import WorksWithAlexaCoordinator
 from .dev_logging import event
 from .discovery import feature_metadata
-from .features import entities_of, entity_name
+from .features import entities_of, entity_name, required_operations
 from .models import Endpoint, Feature
 from .protocol import WorksWithAlexaError
 
@@ -35,6 +37,8 @@ _LOGGER = logging.getLogger(__name__)
 # report back through a poll or two, short enough that a command the device
 # silently ignored heals itself rather than showing a lie indefinitely.
 OPTIMISTIC_TIMEOUT = 30.0
+# A value still unconfirmed this long after its command gets one more read.
+OPTIMISTIC_CHECK = 15.0
 
 # ``thermostat`` and ``temperatureSensor`` declare their scale explicitly; a bare
 # ``range`` feature does not, even when its unit is "Degrees" (ref/07, Q3).
@@ -56,15 +60,35 @@ UNRECORDED = frozenset({ATTR_ALEXA_REPORTERS})
 UNRECORDED_WITH_VALUE = UNRECORDED | {ATTR_ALEXA_VALUE}
 
 
-def selected_entities(
-    coordinator: WorksWithAlexaCoordinator, platform: str,
-) -> list[tuple[Endpoint, Feature, str | None]]:
-    """Every raw entity of one platform across the selected endpoints, in setup order."""
-    return [
-        (endpoint, entry.feature, entry.prop)
-        for endpoint in coordinator.selected.values()
-        for entry in entities_of(endpoint, platform)
-    ]
+@callback
+def add_selected(
+    entry: ConfigEntry[WorksWithAlexaCoordinator],
+    async_add_entities: AddEntitiesCallback,
+    platform: str,
+    *classes: type[WorksWithAlexaEntity],
+) -> None:
+    """Add one platform's raw entities across the selected endpoints, in setup order.
+
+    ``features.raw_entities`` has already decided each entity and its kind;
+    every class names the kind it is. The entities of one feature that each
+    show one property of it (a colour's components, a thermostat's setpoints)
+    share one ``siblings`` dict, so a write can send the others' values.
+    """
+    coordinator = entry.runtime_data
+    class_of = {cls._wwa_kind: cls for cls in classes}
+    entities: list[WorksWithAlexaEntity] = []
+    groups: dict[tuple[str, str], dict[str, WorksWithAlexaEntity]] = {}
+    for endpoint in coordinator.selected.values():
+        for raw in entities_of(endpoint, platform):
+            entity = class_of[raw.kind](coordinator, endpoint, raw.feature, raw.prop)
+            if raw.prop:
+                entity.siblings = groups.setdefault(
+                    (endpoint.endpoint_id, raw.feature.key), entity.siblings
+                )
+                entity.siblings[raw.prop] = entity
+            entities.append(entity)
+    _LOGGER.debug("Adding %d %s entities", len(entities), platform)
+    async_add_entities(entities)
 
 
 def _same_value(reported: Any, assumed: Any) -> bool:
@@ -87,9 +111,10 @@ def _same_value(reported: Any, assumed: Any) -> bool:
 class _OptimisticState:
     """One pending value, retaining earlier attempts for correct rollback."""
 
-    def __init__(self, value: Any, deadline: float, previous: _OptimisticState | None = None) -> None:
+    def __init__(self, value: Any, now: float, previous: _OptimisticState | None = None) -> None:
         self.value = value
-        self.deadline = deadline
+        self.check_at = now + OPTIMISTIC_CHECK
+        self.deadline = now + OPTIMISTIC_TIMEOUT
         self.previous = previous
         self.rejected = False
 
@@ -99,7 +124,8 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
 
     _attr_has_entity_name = True
     _unrecorded_attributes = UNRECORDED
-    _wwa_operations: frozenset[str] = frozenset()
+    # Which of ``features.raw_entities``' kinds this class is.
+    _wwa_kind: str
 
     def __init__(
         self,
@@ -115,6 +141,10 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
         self._source = feature
         self._prop = prop
         self._key = f"{feature.key}/{prop}" if prop else feature.key
+        self._operations = required_operations(self._wwa_kind, feature)
+        # The entities showing the other properties of this feature, by property,
+        # itself included; ``add_selected`` joins them up.
+        self.siblings: dict[str, WorksWithAlexaEntity] = {prop: self} if prop else {}
         self._pending: _OptimisticState | None = None
         self._cancel_expiry: Callable[[], None] | None = None
         self._removed = False
@@ -163,10 +193,11 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
         attrs: dict[str, Any] = {
             "wwa_feature": feature_metadata(
                 feature,
-                writable=bool(self._wwa_operations) and self._wwa_operations <= feature.operations,
+                writable=bool(self._operations) and self._operations <= feature.operations,
                 prop=self._prop,
             )
         }
+        attrs.update(self._feature_attributes(feature))
         if endpoint is not None and endpoint.reachable is not None:
             attrs["reachable"] = endpoint.reachable
         if endpoint is not None and endpoint.reporters:
@@ -174,6 +205,10 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
         if (value := self._alexa_value()) is not None:
             attrs[ATTR_ALEXA_VALUE] = value
         return attrs
+
+    def _feature_attributes(self, feature: Feature) -> dict[str, Any]:
+        """A platform's own attributes, placed right after ``wwa_feature``."""
+        return {}
 
     @property
     def reading(self) -> Any:
@@ -221,7 +256,7 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
 
     def _assume(self, value: Any) -> _OptimisticState:
         """Hold a value locally until the device confirms it or it goes stale."""
-        record = _OptimisticState(value, time.monotonic() + OPTIMISTIC_TIMEOUT, self._pending)
+        record = _OptimisticState(value, time.monotonic(), self._pending)
         self._pending = record
         self._schedule_expiry()
         event(_LOGGER, "optimistic.applied", feature=self._key)
@@ -246,12 +281,17 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
 
     @callback
     def _schedule_expiry(self) -> None:
-        """Revert a stale assumption even when the polling interval is longer."""
+        """Arm the pending value's next stop: the check while it is still ahead, else the deadline.
+
+        The deadline reverts a stale assumption even when the polling interval
+        is longer.
+        """
         self._cancel_timer()
-        if self._pending is not None and not self._removed:
-            self._cancel_expiry = async_call_later(
-                self.hass, max(0.0, self._pending.deadline - time.monotonic()), self._expire
-            )
+        pending = self._pending
+        if pending is not None and not self._removed:
+            now = time.monotonic()
+            stop = pending.check_at if now < pending.check_at else pending.deadline
+            self._cancel_expiry = async_call_later(self.hass, max(0.0, stop - now), self._expire)
 
     @callback
     def _expire(self, _now: Any) -> None:
@@ -261,6 +301,9 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
         if expired:
             self._pending = None
             event(_LOGGER, "optimistic.expired", feature=self._key)
+        elif self._pending is not None and not _same_value(self._reported(), self._pending.value):
+            event(_LOGGER, "optimistic.unconfirmed", feature=self._key)
+            self.hass.async_create_task(self._async_request_read())
         self._schedule_expiry()
         if expired:
             self.async_write_ha_state()
@@ -277,6 +320,15 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
                 event(_LOGGER, "optimistic.confirmed" if confirmed else "optimistic.expired", feature=self._key)
         self._schedule_expiry()
         super()._handle_coordinator_update()
+
+    async def _async_request_read(self) -> None:
+        """Ask for a read soon, shared with every other entity that asks.
+
+        Not while the last read failed: the coordinator is then waiting on
+        purpose, and a read during a refusal would only lengthen that wait.
+        """
+        if self.coordinator.last_update_success:
+            await self.coordinator.async_request_refresh()
 
     async def async_control(self, operation: str, payload: dict[str, Any] | None, assume: Any) -> None:
         """Drive this feature, then refresh so the UI reflects the device.
@@ -322,4 +374,4 @@ class WorksWithAlexaEntity(CoordinatorEntity[WorksWithAlexaCoordinator]):
                 f"{operation} failed on {self._source.key}: {err}"
             ) from err
 
-        await self.coordinator.async_request_refresh()
+        await self._async_request_read()

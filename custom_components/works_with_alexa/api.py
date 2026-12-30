@@ -25,9 +25,11 @@ from yarl import URL
 
 from .const import (
     APP_VERSION,
+    CLIENT_HEADER,
+    CLIENT_ID,
     GRAPHQL_PATH,
 )
-from .models import Endpoint, parse_batteries, parse_endpoint
+from .models import Endpoint, parse_endpoint
 from .dev_logging import event, operation as logged_operation
 from .scenes import AlexaScene
 from .protocol import (
@@ -41,9 +43,10 @@ from .protocol import (
 )
 from .queries import (
     ACTIVATE_SCENE_MUTATION,
-    BATTERIES_QUERY,
     ENDPOINTS_QUERY,
     SCENES_QUERY,
+    SELECTED_ENDPOINTS_QUERY,
+    SELECTED_VALUES_QUERY,
     SET_ENDPOINT_FEATURES_MUTATION,
     feature_control_request,
 )
@@ -51,9 +54,6 @@ from . import session_auth
 from .session_auth import SessionAuth
 
 _LOGGER = logging.getLogger(__name__)
-
-# How many endpoints one battery read names: the batch alexapy sends of this query.
-_BATTERY_BATCH = 20
 
 
 class AmazonAlexaSession(SessionAuth):
@@ -85,6 +85,7 @@ class AmazonAlexaSession(SessionAuth):
         *,
         json_body: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
+        identify: bool = False,
         _retried: bool = False,
     ) -> Any:
         await self.async_ensure_token()
@@ -92,10 +93,13 @@ class AmazonAlexaSession(SessionAuth):
         started = session_auth.monotonic()
         path = URL(url).path
         http_id = uuid4().hex
+        headers = self.headers()
+        if identify:
+            headers[CLIENT_HEADER] = CLIENT_ID
         event(_LOGGER, "http.sent", method=method, path=path, retry=_retried, http_id=http_id)
         try:
             async with self._client.request(
-                method, url, json=json_body, params=params, headers=self.headers()
+                method, url, json=json_body, params=params, headers=headers
             ) as response:
                 body = await response.text()
                 status = response.status
@@ -126,7 +130,6 @@ class AmazonAlexaSession(SessionAuth):
                           root_token_rejected=False, new_login_required=True)
                 raise AuthError(f"Amazon returned HTTP {status} after session recovery", stage="api")
             # Exactly one forced refresh-and-retry; a second failure is real.
-            _LOGGER.debug("HTTP %s; refreshing the session once and retrying", status)
             self.emit("api.recovery_started", status=status, path=path)
             await self.async_rebuild("api_recovery")
             return await self._async_request(
@@ -134,13 +137,14 @@ class AmazonAlexaSession(SessionAuth):
                 url,
                 json_body=json_body,
                 params=params,
+                identify=identify,
                 _retried=True,
             )
 
         if status >= 400:
             self.emit("api.failed", level=logging.WARNING, path=path, status=status,
                       root_token_rejected=False, new_login_required=False)
-        raise_for_throttle(body)
+        raise_for_throttle(body, status)
 
         if status >= 400:
             raise ApiConnectionError(f"HTTP {status} from {url}")
@@ -160,6 +164,7 @@ class AmazonAlexaSession(SessionAuth):
         variables: dict[str, Any] | None = None,
         *,
         allow_null_fields: bool = False,
+        identify: bool = False,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {"query": query}
         if variables is not None:
@@ -167,7 +172,8 @@ class AmazonAlexaSession(SessionAuth):
         match = re.search(r"(?:query|mutation)\s+(\w+)", query)
         with logged_operation(_LOGGER, "graphql", operation=match.group(1) if match else "anonymous"):
             result = await self._async_request(
-                "POST", f"https://alexa.{self.domain}{GRAPHQL_PATH}", json_body=payload
+                "POST", f"https://alexa.{self.domain}{GRAPHQL_PATH}", json_body=payload,
+                identify=identify,
             )
             if isinstance(result, dict) and result.get("errors"):
                 errors = result["errors"]
@@ -224,6 +230,7 @@ class AmazonAlexaSession(SessionAuth):
                     "automationId": automation_id,
                     "automationType": "THIRD_PARTY_SCENE",
                 }},
+                identify=True,
             )
             automation = (data.get("activateAutomation") or {}).get("automation")
             if not automation:
@@ -232,45 +239,67 @@ class AmazonAlexaSession(SessionAuth):
                   response_name=automation.get("name"), response_type=automation.get("type"),
                   last_activated_at=automation.get("lastActivatedAt"), physical_execution_verified=False)
 
-    async def async_get_endpoints(self) -> dict[str, Endpoint]:
-        """Fetch every endpoint with its live state, in one request."""
-        endpoints: dict[str, Endpoint] = {}
-        for item in await self.async_get_raw_endpoints():
-            if (endpoint := parse_endpoint(item)) is not None:
-                endpoints[endpoint.endpoint_id] = endpoint
-
-        _LOGGER.debug("Fetched %s endpoints", len(endpoints))
-        return endpoints
-
     async def async_get_raw_endpoints(self) -> list[Any]:
-        """The endpoint list as Alexa sent it, for the poll and for diagnostics."""
+        """The whole account's endpoint list as Alexa sent it, for diagnostics."""
         data = await self._async_graphql(ENDPOINTS_QUERY, allow_null_fields=True)
         items = (data.get("endpoints") or {}).get("items")
+        if not isinstance(items, list):
+            raise ApiConnectionError("Alexa returned no endpoint list")
+        return items
+
+    async def async_read(self, query: str) -> dict[str, Any]:
+        """Run one read-only GraphQL document, for diagnostics."""
+        return await self._async_graphql(query)
+
+    async def async_get_endpoints(
+        self,
+        endpoint_ids: list[str] | None = None,
+        *,
+        poll: bool = False,
+        values_only: bool = False,
+    ) -> dict[str, Endpoint]:
+        """Fetch endpoints with their live state, in one request.
+
+        ``None`` asks for the whole account, a list for exactly those endpoints.
+        One Amazon no longer knows is missing from the result; the others are
+        not affected. ``poll`` marks a state poll, which identifies this client to
+        Amazon; the lists that setup and options show do not. ``values_only`` counts
+        only with a list of endpoints and leaves out all but their features' values:
+        the result then has no operations, configurations or reporters, and each
+        endpoint goes by its id instead of its name.
+        """
+        if endpoint_ids is None:
+            data = await self._async_graphql(
+                ENDPOINTS_QUERY, allow_null_fields=True, identify=poll
+            )
+            items = (data.get("endpoints") or {}).get("items")
+        else:
+            data = await self._async_graphql(
+                SELECTED_VALUES_QUERY if values_only else SELECTED_ENDPOINTS_QUERY,
+                {"ids": endpoint_ids}, allow_null_fields=True, identify=poll,
+            )
+            answer = data.get("listEndpoints") or {}
+            items = answer.get("endpoints")
+            if answer.get("completeResult") is False:
+                # Never seen from Amazon. The answer is used as it is: a missing
+                # endpoint becomes unavailable by itself, and failing the read
+                # would take every other one with it.
+                event(_LOGGER, "endpoints.incomplete", level=logging.WARNING,
+                      asked=len(endpoint_ids),
+                      returned=len(items) if isinstance(items, list) else None)
         if not isinstance(items, list):
             # A never-null endpoint field left null (`id`, `endpointReports`) nulls
             # that endpoint, and GraphQL then nulls the whole `[Endpoint!]` list:
             # every endpoint is missing from this reply, not absent from the account.
             raise ApiConnectionError("Alexa returned no endpoint list")
-        return items
 
-    async def async_get_batteries(self, endpoint_ids: list[str]) -> dict[str, dict[str, Any]]:
-        """Battery values by endpoint id, for those of the given endpoints that have one."""
-        batteries: dict[str, dict[str, Any]] = {}
-        for start in range(0, len(endpoint_ids), _BATTERY_BATCH):
-            data = await self._async_graphql(
-                BATTERIES_QUERY,
-                {"endpointIds": endpoint_ids[start : start + _BATTERY_BATCH]},
-                allow_null_fields=True,
-            )
-            items = (data.get("listEndpoints") or {}).get("endpoints")
-            if not isinstance(items, list):
-                raise ApiConnectionError("Alexa returned no battery list")
-            batteries.update(parse_batteries(items))
-        return batteries
+        endpoints: dict[str, Endpoint] = {}
+        for item in items:
+            if (endpoint := parse_endpoint(item)) is not None:
+                endpoints[endpoint.endpoint_id] = endpoint
 
-    async def async_read(self, query: str) -> dict[str, Any]:
-        """Run one read-only GraphQL document, for diagnostics."""
-        return await self._async_graphql(query)
+        _LOGGER.debug("Fetched %s endpoints", len(endpoints))
+        return endpoints
 
     async def async_set_feature(
         self,
@@ -287,7 +316,7 @@ class AmazonAlexaSession(SessionAuth):
         )
         with logged_operation(_LOGGER, "feature.control", feature=feature_name, command=operation):
             data = await self._async_graphql(
-                SET_ENDPOINT_FEATURES_MUTATION, {"r": [request]}
+                SET_ENDPOINT_FEATURES_MUTATION, {"r": [request]}, identify=True
             )
             responses = data.get("setEndpointFeatures") or {}
             # Log status codes without the endpoint identifiers or raw payload.
