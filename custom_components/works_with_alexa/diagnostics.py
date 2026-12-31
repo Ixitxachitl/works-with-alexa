@@ -7,6 +7,9 @@ types Alexa defines that the poll does not name (``unread_types``), and Alexa's
 schema for the reported ones and for batteries, which is what adding one to
 ``queries.py`` needs: a guessed fragment fails the whole document.
 
+Each selected device with an ``endpointHealth`` feature also has a ``battery_report``:
+what a fresh read by id says of its battery, and when Alexa last sampled it.
+
 ``last_poll`` is "ok" or the error of the last poll. Values are never written, only
 whether one arrived. Names of devices, their
 ids and serial numbers, and everything in the config entry are left out.
@@ -23,9 +26,9 @@ from homeassistant.core import HomeAssistant
 from . import WorksWithAlexaConfigEntry
 from .api import AmazonAlexaSession
 from .features import raw_entities
-from .models import Endpoint
+from .models import FEATURE_ENDPOINT_HEALTH, Endpoint
 from .protocol import WorksWithAlexaError
-from .queries import ENDPOINTS_QUERY, schema_types_query
+from .queries import BATTERY_REPORT_QUERY, ENDPOINTS_QUERY, schema_types_query
 
 # The types the poll already reads.
 _KNOWN_TYPES = frozenset(re.findall(r"\.\.\. on (\w+)", ENDPOINTS_QUERY))
@@ -53,11 +56,16 @@ async def async_get_config_entry_diagnostics(
         return {"last_poll": last_poll, "error": _describe(err)}
 
     selected = set(coordinator.selected)
-    devices = [
-        _device(item, coordinator.data.get(item.get("id")), item.get("id") in selected)
-        for item in items
-        if isinstance(item, dict)
-    ]
+    reports, reports_error = await _async_battery_reports(session, coordinator.selected)
+    devices = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        endpoint_id = item.get("id")
+        device = _device(item, coordinator.data.get(endpoint_id), endpoint_id in selected)
+        if endpoint_id in reports:
+            device["battery_report"] = reports[endpoint_id]
+        devices.append(device)
     reported = {
         name
         for item in items if isinstance(item, dict)
@@ -72,10 +80,42 @@ async def async_get_config_entry_diagnostics(
     defined = (schema["types"].get(_PROPERTY_INTERFACE) or {}).get("possible_types", [])
     return {
         "last_poll": last_poll,
+        "battery_report_error": reports_error,
         "unread_types": sorted(set(defined) - _KNOWN_TYPES),
         "devices": sorted(devices, key=lambda device: str(device["category"])),
         "schema": schema,
     }
+
+
+async def _async_battery_reports(
+    session: AmazonAlexaSession, endpoints: dict[str, Endpoint]
+) -> tuple[dict[str, list[dict[str, Any]]], str | None]:
+    """What Alexa sends under ``endpointHealth``, by endpoint id, and any error."""
+    ids = [key for key, endpoint in endpoints.items() if endpoint.feature(FEATURE_ENDPOINT_HEALTH)]
+    if not ids:
+        return {}, None
+    try:
+        data = await session.async_read(BATTERY_REPORT_QUERY, {"ids": ids})
+    except WorksWithAlexaError as err:
+        # A bonus, like the schema: keep the device list whatever happens.
+        return {}, _describe(err)
+    return {
+        item["id"]: [
+            {
+                "name": prop.get("name"),
+                "type": _typename(prop),
+                "property_type": prop.get("type"),
+                "error": (prop.get("error") or {}).get("type"),
+                "sampled": prop.get("timeOfSample"),
+                "has_level": (prop.get("batteryValue") or {}).get("levelPercentage") is not None,
+            }
+            for feature in item.get("features") or []
+            if isinstance(feature, dict) and feature.get("name") == FEATURE_ENDPOINT_HEALTH
+            for prop in feature.get("properties") or [] if isinstance(prop, dict)
+        ]
+        for item in (data.get("listEndpoints") or {}).get("endpoints") or []
+        if isinstance(item, dict) and item.get("id") in ids
+    }, None
 
 
 def _describe(err: BaseException | None) -> str:

@@ -247,9 +247,11 @@ class AmazonAlexaSession(SessionAuth):
             raise ApiConnectionError("Alexa returned no endpoint list")
         return items
 
-    async def async_read(self, query: str) -> dict[str, Any]:
+    async def async_read(
+        self, query: str, variables: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Run one read-only GraphQL document, for diagnostics."""
-        return await self._async_graphql(query)
+        return await self._async_graphql(query, variables, allow_null_fields=variables is not None)
 
     async def async_get_endpoints(
         self,

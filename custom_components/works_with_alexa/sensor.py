@@ -12,15 +12,17 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
-    SensorEntity,
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import WorksWithAlexaConfigEntry
+from .const import DOMAIN
 from .coordinator import WorksWithAlexaCoordinator
 from .entity import (
     TEMPERATURE_UNITS,
@@ -28,7 +30,6 @@ from .entity import (
     WorksWithAlexaEntity,
     add_selected,
 )
-from .features import entities_of
 from .models import FEATURE_ENDPOINT_HEALTH, Endpoint, Feature
 
 
@@ -41,21 +42,33 @@ async def async_setup_entry(
     add_selected(entry, async_add_entities, "sensor", WorksWithAlexaSensor)
 
     coordinator = entry.runtime_data
+    registry = er.async_get(hass)
 
     def _batteries() -> dict[str, tuple[Endpoint, Feature]]:
         return {
-            endpoint_id: (endpoint, raw.feature)
+            endpoint_id: (endpoint, feature)
             for endpoint_id, endpoint in coordinator.selected.items()
-            for raw in entities_of(endpoint, "sensor")
-            if raw.feature.name == FEATURE_ENDPOINT_HEALTH
+            if (feature := endpoint.feature(FEATURE_ENDPOINT_HEALTH)) is not None
         }
 
-    added = set(_batteries())
+    added = {key for key, (_, feature) in _batteries().items() if feature.value is not None}
 
     @callback
     def _add_new_batteries() -> None:
-        """A battery can first report after setup: the whole-account read has none."""
-        new = {key: found for key, found in _batteries().items() if key not in added}
+        """Add batteries with a level, or with a sensor from an earlier start.
+
+        Alexa leaves a level out of some reads, the first one included, and the
+        whole-account read has none.
+        """
+        new = {
+            key: (endpoint, feature)
+            for key, (endpoint, feature) in _batteries().items()
+            if key not in added
+            and (
+                feature.value is not None
+                or registry.async_get_entity_id("sensor", DOMAIN, f"{key}:{feature.key}")
+            )
+        }
         if new:
             added.update(new)
             async_add_entities(
@@ -63,10 +76,11 @@ async def async_setup_entry(
                 for endpoint, feature in new.values()
             )
 
+    _add_new_batteries()
     entry.async_on_unload(coordinator.async_add_listener(_add_new_batteries))
 
 
-class WorksWithAlexaSensor(WorksWithAlexaEntity, SensorEntity):
+class WorksWithAlexaSensor(WorksWithAlexaEntity, RestoreSensor):
     """One readable feature of one endpoint."""
 
     _wwa_kind = "sensor"
@@ -80,6 +94,8 @@ class WorksWithAlexaSensor(WorksWithAlexaEntity, SensorEntity):
         prop: str | None = None,
     ) -> None:
         super().__init__(coordinator, endpoint, feature, prop)
+        # The last battery level Alexa sent, shown while it sends none.
+        self._last_level: Any = None
 
         raw = feature.raw_value if isinstance(feature.raw_value, dict) else {}
         if unit := TEMPERATURE_UNITS.get((feature.scale or "").upper()):
@@ -101,10 +117,27 @@ class WorksWithAlexaSensor(WorksWithAlexaEntity, SensorEntity):
             # unit is kept as an attribute so nothing is lost.
             self._attr_state_class = SensorStateClass.MEASUREMENT
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (
+            self._source.name == FEATURE_ENDPOINT_HEALTH
+            and (last := await self.async_get_last_sensor_data()) is not None
+        ):
+            self._last_level = last.native_value
+
     @property
     def native_value(self) -> Any:
-        """Current reading, as Alexa reports it."""
-        return self.reading
+        """Current reading, as Alexa reports it.
+
+        Alexa leaves a battery level out of some reads, which says nothing about
+        the battery: its sensor keeps the last level, without ``alexa_value``.
+        """
+        reading = self.reading
+        if self._source.name != FEATURE_ENDPOINT_HEALTH:
+            return reading
+        if reading is not None:
+            self._last_level = reading
+        return self._last_level
 
     def _feature_attributes(self, feature: Feature) -> dict[str, Any]:
         # Only meaningful where the scale is undeclared; where it is declared the

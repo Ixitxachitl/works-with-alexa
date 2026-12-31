@@ -9,7 +9,8 @@ What this fork adds:
 
 - **Battery sensors.** A chosen device whose battery level Alexa knows, such as a battery camera, gets
   a Battery sensor in %. The level comes from Alexa along with the device's other values, so the
-  integration never contacts the device itself. An unreachable device shows the last level Alexa has.
+  integration never contacts the device itself. A level Alexa stops sending
+  stays at the last one it sent.
 - **Download diagnostics.** The last poll's result and the features Alexa reports for each device,
   without names, ids, serial numbers, credentials or values.
 

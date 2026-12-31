@@ -201,6 +201,28 @@ query SelectedValues($ids: [String]) {{
 }}
 """
 
+# For diagnostics: what Alexa sends in place of a battery level it leaves out. Spelled
+# from the 2026-12-31 schema introspection. The error's message is not asked for.
+BATTERY_REPORT_QUERY = """
+query BatteryReport($ids: [String]) {
+  listEndpoints(listEndpointsInput: {endpointIds: $ids, paginationParams: {disablePagination: true}}) {
+    endpoints {
+      id
+      features {
+        name
+        properties {
+          __typename
+          name
+          type
+          error { type }
+          ... on Battery { timeOfSample batteryValue { levelPercentage } }
+        }
+      }
+    }
+  }
+}
+"""
+
 # Writes. `instance` is the field all three reference implementations omit, and
 # the reason none of them can drive a fan speed or a cover (ref/06, ref/07).
 # `errors` is a sibling of the responses: HTTP 200 does not mean the command
