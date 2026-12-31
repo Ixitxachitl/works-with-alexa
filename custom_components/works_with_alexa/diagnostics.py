@@ -10,6 +10,9 @@ schema for the reported ones and for batteries, which is what adding one to
 Each selected device with an ``endpointHealth`` feature also has a ``battery_report``:
 what a fresh read by id says of its battery, and when Alexa last sampled it.
 
+``battery_refresh`` lists the ways the last battery refresh asked Alexa for levels, in
+order, and how many each one gave.
+
 ``last_poll`` is "ok" or the error of the last poll. Values are never written, only
 whether one arrived. Names of devices, their
 ids and serial numbers, and everything in the config entry are left out.
@@ -80,6 +83,7 @@ async def async_get_config_entry_diagnostics(
     defined = (schema["types"].get(_PROPERTY_INTERFACE) or {}).get("possible_types", [])
     return {
         "last_poll": last_poll,
+        "battery_refresh": coordinator.battery_refresh,
         "battery_report_error": reports_error,
         "unread_types": sorted(set(defined) - _KNOWN_TYPES),
         "devices": sorted(devices, key=lambda device: str(device["category"])),

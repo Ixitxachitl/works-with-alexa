@@ -29,12 +29,14 @@ from .const import (
     CLIENT_ID,
     GRAPHQL_PATH,
 )
-from .models import Endpoint, parse_endpoint
+from .models import FEATURE_ENDPOINT_HEALTH, Endpoint, parse_endpoint
 from .dev_logging import event, operation as logged_operation
 from .scenes import AlexaScene
 from .protocol import (
     ApiConnectionError,
     AuthError,
+    ThrottledError,
+    WorksWithAlexaError,
     check_control_result,
     check_graphql_response,
     null_field_errors_only,
@@ -43,6 +45,8 @@ from .protocol import (
 )
 from .queries import (
     ACTIVATE_SCENE_MUTATION,
+    BATTERIES_QUERY,
+    BATTERY_QUERY,
     ENDPOINTS_QUERY,
     SCENES_QUERY,
     SELECTED_ENDPOINTS_QUERY,
@@ -58,6 +62,9 @@ _LOGGER = logging.getLogger(__name__)
 
 class AmazonAlexaSession(SessionAuth):
     """One authenticated session against the Alexa account API."""
+
+    # Whether Alexa's older state API refused this session.
+    _state_refused = False
 
     async def async_get_account_email(self) -> str | None:
         """Read the authenticated account's email.
@@ -302,6 +309,83 @@ class AmazonAlexaSession(SessionAuth):
 
         _LOGGER.debug("Fetched %s endpoints", len(endpoints))
         return endpoints
+
+    async def async_refresh_batteries(
+        self, endpoint_ids: list[str]
+    ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
+        """Ask Alexa for current battery levels, for devices known to have one.
+
+        Each way of asking is used only for the devices the ones before it gave no
+        level for. Returns ``endpointHealth`` properties by endpoint id, and what each
+        way gave, for diagnostics. Never raises for a failed request: this is an extra
+        beside the poll. A refusal, or a rejected session, ends it at once.
+        """
+        found: dict[str, dict[str, Any]] = {}
+        legacy: dict[str, str] = {}
+        report: list[dict[str, Any]] = []
+
+        async def read_all(ids: list[str]) -> list[Any]:
+            data = await self._async_graphql(
+                BATTERIES_QUERY, {"ids": ids}, allow_null_fields=True, identify=True
+            )
+            return (data.get("listEndpoints") or {}).get("endpoints") or []
+
+        async def read_each(ids: list[str]) -> list[Any]:
+            items = []
+            for endpoint_id in ids:
+                data = await self._async_graphql(
+                    BATTERY_QUERY, {"id": endpoint_id}, allow_null_fields=True, identify=True
+                )
+                items.append(data.get("endpoint"))
+            return items
+
+        async def read_state(ids: list[str]) -> list[Any]:
+            # The Alexa web app's older API. Its own answer is not used: it is asked so
+            # that Alexa fetches the state, which the read after it then returns.
+            if not (entities := [legacy[key] for key in ids if key in legacy]):
+                return []
+            await self._async_request(
+                "POST",
+                f"https://alexa.{self.domain}/api/phoenix/state",
+                json_body={"stateRequests": [
+                    {"entityId": entity, "entityType": "ENTITY"} for entity in entities
+                ]},
+            )
+            return await read_all(ids)
+
+        ways = [("list", read_all), ("single", read_each)]
+        if not self._state_refused:
+            ways.append(("state", read_state))
+        for name, read in ways:
+            missing = [key for key in endpoint_ids if key not in found]
+            if not missing:
+                break
+            row: dict[str, Any] = {"way": name, "asked": len(missing), "levels": 0, "sampled": []}
+            report.append(row)
+            try:
+                items = await read(missing)
+            except (AuthError, ThrottledError) as err:
+                row["error"] = type(err).__name__
+                if name == "state" and isinstance(err, AuthError):
+                    # Refused here while the reads before it worked. Each refusal costs a
+                    # session recovery, so it is not asked again until a reload.
+                    self._state_refused = True
+                break
+            except WorksWithAlexaError as err:
+                row["error"] = f"{type(err).__name__}: {str(err)[:300]}"
+                continue
+            for item in items:
+                if not isinstance(item, dict) or (endpoint := parse_endpoint(item)) is None:
+                    continue
+                entity = (item.get("legacyAppliance") or {}).get("entityId")
+                if isinstance(entity, str) and entity:
+                    legacy[endpoint.endpoint_id] = entity
+                health = endpoint.feature(FEATURE_ENDPOINT_HEALTH)
+                if health is not None and health.value is not None:
+                    found[endpoint.endpoint_id] = health.properties
+                    row["levels"] += 1
+                    row["sampled"].append(health.properties.get("timeOfSample"))
+        return found, report
 
     async def async_set_feature(
         self,

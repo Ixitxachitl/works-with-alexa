@@ -11,18 +11,23 @@ them when the user opens the scene page.
 
 from __future__ import annotations
 
-import logging
+from dataclasses import replace
 from datetime import timedelta
+import logging
+import time
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AmazonAlexaSession
 from .auth_watch import auth_event
 from .const import (
+    BATTERY_INTERVAL,
     COMMAND_READ_DELAY,
     CONF_INCLUDE_ENDPOINTS,
     CONF_INCLUDE_SCENES,
@@ -34,7 +39,7 @@ from .const import (
     RETRY_INTERVAL,
     THROTTLED_INTERVAL,
 )
-from .models import Endpoint, with_details
+from .models import FEATURE_ENDPOINT_HEALTH, Endpoint, with_details
 from .dev_logging import event
 from .scenes import AlexaScene
 from .protocol import AuthError, ThrottledError, WorksWithAlexaError
@@ -78,6 +83,9 @@ class WorksWithAlexaCoordinator(DataUpdateCoordinator[dict[str, Endpoint]]):
         # does for the entities made from them. Not ``data``, which loses an
         # endpoint while it is missing from a read.
         self._known: dict[str, Endpoint] = {}
+        self._batteries_due = 0.0
+        # What each way of asking for battery levels last gave, for diagnostics.
+        self.battery_refresh: list[dict[str, Any]] = []
 
     @property
     def selected_scenes(self) -> dict[str, AlexaScene]:
@@ -137,11 +145,41 @@ class WorksWithAlexaCoordinator(DataUpdateCoordinator[dict[str, Endpoint]]):
                 for endpoint_id, endpoint in endpoints.items()
                 if endpoint_id in known
             }
+            await self._async_refresh_batteries(endpoints)
         else:
             self._known = endpoints
         event(_LOGGER, "poll.completed", endpoints=len(endpoints),
               asked=None if ids is None else len(ids), values_only=bool(known))
         return endpoints
+
+    async def _async_refresh_batteries(self, endpoints: dict[str, Endpoint]) -> None:
+        """Have Alexa refresh battery levels every ``BATTERY_INTERVAL``, into this poll.
+
+        Alexa stops sending a level after a while unless something asks for it, as the
+        device's page in the Alexa app does. Only for devices with a battery sensor in
+        use: ``endpointHealth`` alone does not tell, since plugs and lights have it too.
+        """
+        if time.monotonic() < self._batteries_due:
+            return
+        registry = er.async_get(self.hass)
+        ids = []
+        for endpoint_id in endpoints:
+            entity_id = registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{endpoint_id}:{FEATURE_ENDPOINT_HEALTH}"
+            )
+            if entity_id and (row := registry.async_get(entity_id)) and not row.disabled:
+                ids.append(endpoint_id)
+        if not ids:
+            return
+        self._batteries_due = time.monotonic() + BATTERY_INTERVAL
+        levels, self.battery_refresh = await self.session.async_refresh_batteries(ids)
+        for endpoint_id, properties in levels.items():
+            endpoint = endpoints.get(endpoint_id)
+            health = endpoint.feature(FEATURE_ENDPOINT_HEALTH) if endpoint else None
+            if health is not None:
+                endpoints[endpoint_id] = replace(endpoint, features={
+                    **endpoint.features, health.key: replace(health, properties=properties),
+                })
 
     @callback
     def _async_refresh_finished(self) -> None:

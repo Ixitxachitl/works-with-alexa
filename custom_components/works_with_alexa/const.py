@@ -110,3 +110,6 @@ THROTTLE_MARKERS: Final = (
     "too many requests",
     "too_many_requests",
 )
+
+# How often Alexa is asked to refresh battery levels, in seconds.
+BATTERY_INTERVAL: Final = 900

@@ -223,6 +223,37 @@ query BatteryReport($ids: [String]) {
 }
 """
 
+# Battery refresh. The level goes missing from the polls after a while and is back once
+# the device's page is opened in the Alexa app (seen 2026-12-31). What that page sends is
+# not known, so `api.async_refresh_batteries` tries these in turn. The first is what
+# alexapy and aioamazondevices send, the second what homebridge-alexa-smarthome does.
+_BATTERY_SELECTION = """
+      id
+      legacyAppliance { applianceId entityId }
+      features {
+        name
+        properties {
+          __typename
+          name
+          ... on Battery { timeOfSample batteryValue { levelPercentage } }
+        }
+      }
+"""
+BATTERIES_QUERY = f"""
+query Batteries($ids: [String]!) {{
+  listEndpoints(
+    listEndpointsInput: {{latencyTolerance: LOW, endpointIds: $ids, includeHouseholdDevices: true}}
+  ) {{
+    endpoints {{{_BATTERY_SELECTION}    }}
+  }}
+}}
+"""
+BATTERY_QUERY = f"""
+query Battery($id: String!) {{
+  endpoint(id: $id) {{{_BATTERY_SELECTION}  }}
+}}
+"""
+
 # Writes. `instance` is the field all three reference implementations omit, and
 # the reason none of them can drive a fan speed or a cover (ref/06, ref/07).
 # `errors` is a sibling of the responses: HTTP 200 does not mean the command
